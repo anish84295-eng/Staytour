@@ -1,0 +1,231 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft, Check, MapPin, Star } from 'lucide-react'
+import { Logo } from '../components/Logo'
+import { formatPrice, lowestPrice, stays } from '../data/stays'
+
+const fieldClass =
+  'w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-base text-ink outline-none focus:border-brand-600'
+
+export default function StayDetail() {
+  const { id } = useParams()
+  const stay = stays.find((s) => s.id === id)
+
+  const [roomIndex, setRoomIndex] = useState(0)
+  const [checkIn, setCheckIn] = useState('')
+  const [checkOut, setCheckOut] = useState('')
+  const [guests, setGuests] = useState('2')
+  const [message, setMessage] = useState('')
+
+  if (!stay) {
+    return (
+      <div className="grid min-h-screen place-items-center px-4 text-center">
+        <div>
+          <h1 className="font-display text-4xl font-semibold">Stay not found</h1>
+          <Link to="/" className="mt-4 inline-block text-brand-700 hover:underline">
+            Back to home
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
+  const room = stay.rooms[roomIndex]
+  const today = new Date().toISOString().slice(0, 10)
+  const nights =
+    checkIn && checkOut
+      ? Math.max(0, Math.round((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000))
+      : 0
+  const total = nights * room.price
+
+  function reserve(e: FormEvent) {
+    e.preventDefault()
+    if (nights < 1) {
+      setMessage('Please choose check-in and check-out dates (at least 1 night).')
+      return
+    }
+    // Booking and payment will be connected to the backend later.
+    setMessage('Design preview: booking and payment will be connected soon.')
+  }
+
+  return (
+    <div className="min-h-screen bg-sand">
+      <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-5">
+        <Logo />
+        <Link to="/" className="flex items-center gap-2 text-sm text-stone-600 hover:text-ink">
+          <ArrowLeft size={16} />
+          Back to stays
+        </Link>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 pb-20">
+        {/* Photo */}
+        <div className="relative h-72 overflow-hidden rounded-3xl md:h-[26rem]" style={{ background: stay.bg }}>
+          <img
+            src={stay.image}
+            alt={`${stay.name}, ${stay.place}`}
+            className="h-full w-full object-cover"
+            onError={(e) => (e.currentTarget.style.display = 'none')}
+          />
+          <span className="absolute left-5 top-5 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-brand-700">
+            {stay.type}
+          </span>
+        </div>
+
+        <div className="mt-10 grid gap-10 lg:grid-cols-[1.6fr_1fr]">
+          {/* Details */}
+          <div>
+            <h1 className="font-display text-4xl font-semibold md:text-5xl">{stay.name}</h1>
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-stone-600">
+              <span className="flex items-center gap-1.5">
+                <MapPin size={16} />
+                {stay.place}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Star size={16} className="fill-gold text-gold" />
+                <span className="font-medium text-ink">{stay.rating}</span>
+                <span>({stay.reviews} reviews)</span>
+              </span>
+            </div>
+
+            <p className="mt-6 text-lg leading-relaxed text-stone-700">{stay.description}</p>
+
+            <h2 className="mt-10 font-display text-3xl font-semibold">What this place offers</h2>
+            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+              {stay.amenities.map((a) => (
+                <li key={a} className="flex items-center gap-3 text-stone-700">
+                  <Check size={18} className="text-brand-700" />
+                  {a}
+                </li>
+              ))}
+            </ul>
+
+            <h2 className="mt-10 font-display text-3xl font-semibold">Rooms</h2>
+            <div className="mt-4 space-y-3">
+              {stay.rooms.map((r, i) => {
+                const soldOut = r.available === 0
+                const sold = r.total - r.available
+                return (
+                  <button
+                    key={r.name}
+                    type="button"
+                    disabled={soldOut}
+                    aria-pressed={roomIndex === i}
+                    onClick={() => setRoomIndex(i)}
+                    className={`flex w-full items-center justify-between gap-4 rounded-2xl border bg-white p-5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                      roomIndex === i ? 'border-brand-700 ring-2 ring-brand-700/15' : 'border-stone-200 hover:border-brand-600'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-lg font-semibold">{r.name}</p>
+                      <p className="text-sm text-stone-600">{r.beds}</p>
+                      <p className={`mt-2 text-sm ${soldOut ? 'text-red-700' : r.available <= 2 ? 'text-amber-700' : 'text-brand-700'}`}>
+                        {soldOut ? 'Sold out' : `${r.available} of ${r.total} rooms available`}
+                        {!soldOut && ` · ${sold} sold`}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-right">
+                      <span className="text-xl font-semibold">{formatPrice(r.price, stay.currency)}</span>
+                      <span className="block text-sm text-stone-600">/ night</span>
+                    </p>
+                  </button>
+                )
+              })}
+            </div>
+
+            <h2 className="mt-10 font-display text-3xl font-semibold">Location</h2>
+            <div className="mt-4 grid h-56 place-items-center rounded-3xl border border-dashed border-stone-300 bg-white text-stone-500">
+              <p className="flex items-center gap-2">
+                <MapPin size={18} />
+                Map coming soon ({stay.place})
+              </p>
+            </div>
+          </div>
+
+          {/* Booking box */}
+          <aside className="lg:sticky lg:top-6 lg:self-start">
+            <form onSubmit={reserve} className="rounded-3xl bg-white p-6 shadow-xl shadow-black/10">
+              <p>
+                <span className="text-2xl font-semibold">{formatPrice(room.price, stay.currency)}</span>
+                <span className="text-stone-600"> / night</span>
+              </p>
+              <p className="mt-1 text-sm text-stone-600">{room.name}</p>
+
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <label className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                  Check-in
+                  <input
+                    className={`${fieldClass} mt-1 normal-case`}
+                    type="date"
+                    min={today}
+                    value={checkIn}
+                    onChange={(e) => {
+                      setCheckIn(e.target.value)
+                      setMessage('')
+                    }}
+                  />
+                </label>
+                <label className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                  Check-out
+                  <input
+                    className={`${fieldClass} mt-1 normal-case`}
+                    type="date"
+                    min={checkIn || today}
+                    value={checkOut}
+                    onChange={(e) => {
+                      setCheckOut(e.target.value)
+                      setMessage('')
+                    }}
+                  />
+                </label>
+              </div>
+
+              <label className="mt-3 block text-xs font-medium uppercase tracking-wide text-stone-500">
+                Guests
+                <select className={`${fieldClass} mt-1 normal-case`} value={guests} onChange={(e) => setGuests(e.target.value)}>
+                  {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                    <option key={n} value={n}>
+                      {n} {n === 1 ? 'guest' : 'guests'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {nights > 0 && (
+                <div className="mt-5 space-y-2 border-t border-stone-200 pt-4 text-sm text-stone-700">
+                  <p className="flex justify-between">
+                    <span>
+                      {formatPrice(room.price, stay.currency)} × {nights} {nights === 1 ? 'night' : 'nights'}
+                    </span>
+                    <span>{formatPrice(total, stay.currency)}</span>
+                  </p>
+                  <p className="flex justify-between text-base font-semibold text-ink">
+                    <span>Total</span>
+                    <span>{formatPrice(total, stay.currency)}</span>
+                  </p>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="mt-5 w-full rounded-2xl bg-brand-700 px-8 py-4 font-medium text-white transition-colors hover:bg-brand-600"
+              >
+                Reserve
+              </button>
+              <p className="mt-3 text-center text-xs text-stone-500">You won't be charged. Test payments only.</p>
+
+              {message && (
+                <p role="status" className="mt-4 rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-700">
+                  {message}
+                </p>
+              )}
+            </form>
+            <p className="mt-4 text-center text-sm text-stone-600">
+              Starting from {formatPrice(lowestPrice(stay), stay.currency)} / night
+            </p>
+          </aside>
+        </div>
+      </main>
+    </div>
+  )
+}

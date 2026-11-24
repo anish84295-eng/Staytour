@@ -1,19 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, MapPin, Search, Star, Users } from 'lucide-react'
 import { Logo } from '../components/Logo'
+import { formatPrice, lowestPrice, stays } from '../data/stays'
+import { CalendarDays, MapPin, Search, Star, Users } from 'lucide-react'
 
 const categories = ['All', 'Hotel', 'Resort', 'Farmhouse', 'Villa', 'Palace', 'Homestay']
-
-// Sample data for the design. Real data will come from the backend later.
-const stays = [
-  { name: 'Bamboo Pool Retreat', place: 'Bali, Indonesia', type: 'Villa', price: '$180', rating: '4.8', bg: 'linear-gradient(135deg,#7fb685,#2f5d3a)' },
-  { name: 'The Marigold Haveli', place: 'Jaipur, India', type: 'Palace', price: '₹9,500', rating: '4.8', bg: 'linear-gradient(135deg,#d9a066,#7a3e2b)' },
-  { name: 'Cedar Lane Villa', place: 'Lake District, UK', type: 'Villa', price: '£240', rating: '4.9', bg: 'linear-gradient(135deg,#9db4c0,#3d5a6c)' },
-  { name: 'Skyline Suites', place: 'Dubai, UAE', type: 'Hotel', price: 'AED 780', rating: '4.7', bg: 'linear-gradient(135deg,#e3c58f,#8a6a3a)' },
-  { name: 'Maple Garden Stay', place: 'Kyoto, Japan', type: 'Homestay', price: '¥18,000', rating: '4.8', bg: 'linear-gradient(135deg,#d99aa0,#7d3f50)' },
-  { name: 'Palm Grove Farmhouse', place: 'Alibaug, India', type: 'Farmhouse', price: '₹6,200', rating: '4.6', bg: 'linear-gradient(135deg,#e8a56a,#9a4a3a)' },
-]
 
 const footerLinks: Record<string, string[]> = {
   Company: ['About', 'Contact', 'FAQ', 'Help'],
@@ -22,6 +13,7 @@ const footerLinks: Record<string, string[]> = {
 }
 
 // Hero background photos. They fade into each other every few seconds.
+// "position" decides which part of the tall photo stays visible on a wide screen.
 const slides = [
   { src: '/images/hero-1.webp', position: '50% 52%' },
   { src: '/images/hero-2.webp', position: '50% 58%' },
@@ -193,15 +185,15 @@ export default function Home() {
         <p className="mt-2 text-stone-600">Sample stays from around the world (demo data).</p>
 
         <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-          {stays.map((s, i) => (
-            <article key={s.name} className="group">
+          {stays.map((s) => (
+            <Link key={s.id} to={`/stays/${s.id}`} className="group block">
               <div className="relative h-64 overflow-hidden rounded-3xl">
                 <div
                   className="absolute inset-0 transition-transform duration-500 group-hover:scale-105"
                   style={{ background: s.bg }}
                 >
                   <img
-                    src={`/images/stay-${i + 1}.jpg`}
+                    src={s.image}
                     alt={`${s.name}, ${s.place}`}
                     loading="lazy"
                     className="h-full w-full object-cover"
@@ -223,9 +215,9 @@ export default function Home() {
                 </p>
               </div>
               <p className="mt-2 text-sm text-stone-600">
-                <span className="text-lg font-semibold text-ink">{s.price}</span> / night
+                <span className="text-lg font-semibold text-ink">{formatPrice(lowestPrice(s), s.currency)}</span> / night
               </p>
-            </article>
+            </Link>
           ))}
         </div>
       </section>
