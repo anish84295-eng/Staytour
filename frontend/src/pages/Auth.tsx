@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, Lock, Mail, User } from 'lucide-react'
 import { Logo } from '../components/Logo'
 
@@ -19,6 +19,7 @@ const inputClass = 'w-full bg-transparent text-base text-ink outline-none placeh
 
 export default function Auth({ mode }: { mode: Mode }) {
   const isLogin = mode === 'login'
+  const navigate = useNavigate()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -28,7 +29,11 @@ export default function Auth({ mode }: { mode: Mode }) {
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    // Backend is not connected yet.
+    // Backend is not connected yet. Demo login opens the dashboard.
+    if (isLogin) {
+      navigate(email.startsWith('admin') ? '/dashboard?role=admin' : '/dashboard')
+      return
+    }
     setMessage('Design preview: the backend will handle this soon.')
   }
 
@@ -156,30 +161,24 @@ export default function Auth({ mode }: { mode: Mode }) {
               <fieldset>
                 <legend className="mb-2 text-sm text-stone-600">I want to</legend>
                 <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    aria-pressed={role === 'customer'}
-                    onClick={() => setRole('customer')}
-                    className={
-                      role === 'customer'
-                        ? 'rounded-2xl border border-brand-700 bg-brand-700 px-4 py-3 text-sm text-white'
-                        : 'rounded-2xl border border-stone-200 px-4 py-3 text-sm text-stone-700 hover:border-brand-600'
-                    }
-                  >
-                    Book stays
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={role === 'owner'}
-                    onClick={() => setRole('owner')}
-                    className={
-                      role === 'owner'
-                        ? 'rounded-2xl border border-brand-700 bg-brand-700 px-4 py-3 text-sm text-white'
-                        : 'rounded-2xl border border-stone-200 px-4 py-3 text-sm text-stone-700 hover:border-brand-600'
-                    }
-                  >
-                    List my property
-                  </button>
+                  {[
+                    { v: 'customer', t: 'Book stays' },
+                    { v: 'owner', t: 'List my property' },
+                  ].map((r) => (
+                    <button
+                      key={r.v}
+                      type="button"
+                      aria-pressed={role === r.v}
+                      onClick={() => setRole(r.v)}
+                      className={`rounded-2xl border px-4 py-3 text-sm transition-colors ${
+                        role === r.v
+                          ? 'border-brand-700 bg-brand-700 text-white'
+                          : 'border-stone-200 text-stone-700 hover:border-brand-600'
+                      }`}
+                    >
+                      {r.t}
+                    </button>
+                  ))}
                 </div>
               </fieldset>
             )}

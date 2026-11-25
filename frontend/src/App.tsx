@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import Home from './pages/Home'
 import Auth from './pages/Auth'
 import StayDetail from './pages/StayDetail'
+import Dashboard from './pages/Dashboard'
 
 // Go back to the top whenever the page changes.
 function ScrollToTop() {
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="/login" element={<Auth mode="login" />} />
         <Route path="/signup" element={<Auth mode="signup" />} />
         <Route path="/stays/:id" element={<StayDetail />} />
+        <Route path="/dashboard" element={<Dashboard />} />
         <Route path="*" element={<Home />} />
       </Routes>
     </BrowserRouter>
