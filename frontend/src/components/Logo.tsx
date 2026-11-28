@@ -19,8 +19,10 @@ export function LogoMark({ className = 'h-10 w-10' }: { className?: string }) {
         </linearGradient>
       </defs>
       <rect x="1" y="1" width="38" height="38" rx="11" fill={`url(#${bg})`} stroke="#b8935a" strokeOpacity="0.55" />
+      {/* archway = a place to stay */}
       <path d="M12 29V19a8 8 0 0 1 16 0v10" fill="none" stroke={`url(#${gold})`} strokeWidth="2" strokeLinecap="round" />
       <path d="M9 29h22" stroke={`url(#${gold})`} strokeWidth="2" strokeLinecap="round" />
+      {/* dot = location */}
       <circle cx="20" cy="19.5" r="3" fill={`url(#${gold})`} />
     </svg>
   )

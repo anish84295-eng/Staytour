@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, Lock, Mail, User } from 'lucide-react'
 import { Logo } from '../components/Logo'
+import { useAuth } from '../lib/auth'
 
 type Mode = 'login' | 'signup'
 
 // Demo accounts so a recruiter can try every role with one click.
-// Real accounts will be created in the backend later.
 const demoAccounts = [
   { label: 'Guest / Customer', email: 'guest@staytour.demo' },
   { label: 'Owner', email: 'owner@staytour.demo' },
@@ -20,6 +20,9 @@ const inputClass = 'w-full bg-transparent text-base text-ink outline-none placeh
 export default function Auth({ mode }: { mode: Mode }) {
   const isLogin = mode === 'login'
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const { login, register } = useAuth()
+  const [busy, setBusy] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -27,14 +30,22 @@ export default function Auth({ mode }: { mode: Mode }) {
   const [show, setShow] = useState(false)
   const [message, setMessage] = useState('')
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
-    // Backend is not connected yet. Demo login opens the dashboard.
-    if (isLogin) {
-      navigate(email.startsWith('admin') ? '/dashboard?role=admin' : '/dashboard')
-      return
+    setMessage('')
+    setBusy(true)
+    try {
+      const user = isLogin
+        ? await login(email.trim(), password)
+        : await register(name.trim(), email.trim(), password, role as 'customer' | 'owner')
+      const next = params.get('next')
+      if (next && next.startsWith('/') && !next.startsWith('//')) navigate(next)
+      else navigate(user.role === 'customer' ? '/' : '/dashboard')
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Something went wrong.')
+    } finally {
+      setBusy(false)
     }
-    setMessage('Design preview: the backend will handle this soon.')
   }
 
   function fillDemo(demoEmail: string) {
@@ -185,21 +196,20 @@ export default function Auth({ mode }: { mode: Mode }) {
 
             {isLogin && (
               <div className="text-right">
-                <a href="#" className="text-sm text-brand-700 hover:underline">
-                  Forgot password?
-                </a>
+                <span className="text-sm text-stone-500">Forgot password? Coming soon</span>
               </div>
             )}
 
             <button
               type="submit"
-              className="w-full rounded-2xl bg-brand-700 px-8 py-4 font-medium text-white transition-colors hover:bg-brand-600"
+              disabled={busy}
+              className="w-full rounded-2xl bg-brand-700 px-8 py-4 font-medium text-white transition-colors hover:bg-brand-600 disabled:opacity-60"
             >
-              {isLogin ? 'Log in' : 'Create account'}
+              {busy ? 'Please wait…' : isLogin ? 'Log in' : 'Create account'}
             </button>
 
             {message && (
-              <p role="status" className="rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-700">
+              <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
                 {message}
               </p>
             )}

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import {
   Bell,
   BedDouble,
@@ -15,41 +15,42 @@ import {
   X,
 } from 'lucide-react'
 import { Logo } from '../components/Logo'
-import { formatPrice, stays } from '../data/stays'
+import { formatPrice } from '../data/stays'
+import { useAuth } from '../lib/auth'
+import { formatDate, statusLabel, statusStyle } from '../lib/format'
+import { useApi } from '../lib/useApi'
 
-// Sample numbers for the design. Real numbers will come from the backend later.
-const weekRevenue = [
-  { day: 'Mon', value: 1800 },
-  { day: 'Tue', value: 2400 },
-  { day: 'Wed', value: 1900 },
-  { day: 'Thu', value: 3100 },
-  { day: 'Fri', value: 4200 },
-  { day: 'Sat', value: 5200 },
-  { day: 'Sun', value: 3900 },
-]
-
-const bookings = [
-  { id: 'ST-1042', guest: 'Aarav Mehta', stay: 'The Marigold Haveli', dates: '10 Jan – 13 Jan', amount: formatPrice(28500, 'INR'), status: 'Confirmed' },
-  { id: 'ST-1041', guest: 'Emily Clarke', stay: 'Cedar Lane Villa', dates: '12 Jan – 15 Jan', amount: formatPrice(720, 'GBP'), status: 'Checked in' },
-  { id: 'ST-1040', guest: 'Yuki Tanaka', stay: 'Maple Garden Stay', dates: '14 Jan – 16 Jan', amount: formatPrice(36000, 'JPY'), status: 'Pending' },
-  { id: 'ST-1039', guest: 'Omar Hassan', stay: 'Skyline Suites', dates: '15 Jan – 18 Jan', amount: formatPrice(2340, 'AED'), status: 'Confirmed' },
-  { id: 'ST-1038', guest: 'Sofia Rossi', stay: 'Bamboo Pool Retreat', dates: '16 Jan – 20 Jan', amount: formatPrice(720, 'USD'), status: 'Cancelled' },
-]
-
-const statusStyle: Record<string, string> = {
-  Confirmed: 'bg-brand-50 text-brand-700',
-  'Checked in': 'bg-gold/15 text-[#7a5a28]',
-  Pending: 'bg-amber-50 text-amber-700',
-  Cancelled: 'bg-red-50 text-red-700',
+type Summary = {
+  role: string
+  rooms_total: number
+  rooms_sold: number
+  rooms_available: number
+  occupancy_pct: number
+  revenue_7d_usd: number
+  revenue_by_day: { day: string; value: number }[]
+  properties: { id: number | string; name: string; total: number; sold: number; available: number }[]
+  total_users?: number | null
+  recent_bookings: {
+    code: string
+    guest: string
+    stay: string
+    check_in: string
+    check_out: string
+    amount: number
+    currency: string
+    status: string
+    is_seed: boolean
+  }[]
 }
 
+// target = id of the section to scroll to. No target = coming soon.
 const menu = [
-  { label: 'Overview', icon: LayoutDashboard },
-  { label: 'Bookings', icon: CalendarCheck },
-  { label: 'Properties', icon: Building2 },
-  { label: 'Rooms', icon: BedDouble },
-  { label: 'Reviews', icon: Star },
-  { label: 'Settings', icon: Settings },
+  { label: 'Overview', icon: LayoutDashboard, target: 'overview' },
+  { label: 'Bookings', icon: CalendarCheck, target: 'bookings' },
+  { label: 'Properties', icon: Building2, target: 'properties' },
+  { label: 'Rooms', icon: BedDouble, target: 'properties' },
+  { label: 'Reviews', icon: Star, target: '' },
+  { label: 'Settings', icon: Settings, target: '' },
 ]
 
 function Kpi({ label, value, note, icon }: { label: string; value: string; note: string; icon: ReactNode }) {
@@ -65,7 +66,7 @@ function Kpi({ label, value, note, icon }: { label: string; value: string; note:
   )
 }
 
-function Sidebar({ onClose }: { onClose?: () => void }) {
+function Sidebar({ onClose, onLogout }: { onClose?: () => void; onLogout: () => void }) {
   return (
     <div className="flex h-full flex-col bg-ink px-5 py-6 text-stone-300">
       <div className="flex items-center justify-between">
@@ -78,45 +79,79 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
       </div>
       <nav className="mt-10 flex-1 space-y-1">
         {menu.map((m, i) => (
-          <a
+          <button
             key={m.label}
-            href="#"
-            onClick={(e) => e.preventDefault()}
-            className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition-colors ${
-              i === 0 ? 'bg-white/10 text-gold' : 'hover:bg-white/5 hover:text-white'
+            type="button"
+            disabled={!m.target}
+            onClick={() => {
+              document.getElementById(m.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              onClose?.()
+            }}
+            className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm transition-colors disabled:cursor-default disabled:opacity-50 ${
+              i === 0 ? 'bg-white/10 text-gold' : 'enabled:hover:bg-white/5 enabled:hover:text-white'
             }`}
           >
             <m.icon size={18} />
             {m.label}
-          </a>
+            {!m.target && <span className="ml-auto text-[10px] uppercase tracking-wide">Soon</span>}
+          </button>
         ))}
       </nav>
       <Link to="/" className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm hover:bg-white/5 hover:text-white">
+        <Building2 size={18} />
+        View site
+      </Link>
+      <button
+        type="button"
+        onClick={onLogout}
+        className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm hover:bg-white/5 hover:text-white"
+      >
         <LogOut size={18} />
         Log out
-      </Link>
+      </button>
     </div>
   )
 }
 
 export default function Dashboard() {
-  const [params] = useSearchParams()
-  const isAdmin = params.get('role') === 'admin'
+  const { user, ready, logout } = useAuth()
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const allowed = !!user && user.role !== 'customer'
+  // Refresh every 10 seconds so new bookings show up live.
+  const { data, error } = useApi<Summary>(allowed ? '/dashboard/summary' : null, 10000)
 
-  const totalRooms = stays.reduce((n, s) => n + s.rooms.reduce((m, r) => m + r.total, 0), 0)
-  const availableRooms = stays.reduce((n, s) => n + s.rooms.reduce((m, r) => m + r.available, 0), 0)
-  const soldRooms = totalRooms - availableRooms
-  const occupancy = Math.round((soldRooms / totalRooms) * 100)
-  const maxRevenue = Math.max(...weekRevenue.map((d) => d.value))
-  const weekTotal = weekRevenue.reduce((n, d) => n + d.value, 0)
+  if (!ready) return null
+  if (!user) return <Navigate to="/login?next=/dashboard" replace />
+  if (!allowed) {
+    return (
+      <div className="grid min-h-screen place-items-center px-4 text-center">
+        <div>
+          <h1 className="font-display text-4xl font-semibold">Owners and admins only</h1>
+          <p className="mt-2 text-stone-600">Log in with the Owner or Admin demo account to see the dashboard.</p>
+          <Link to="/" className="mt-4 inline-block text-brand-700 hover:underline">
+            Back to home
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
+  function doLogout() {
+    logout()
+    navigate('/')
+  }
+
+  const isAdmin = user.role === 'admin'
+  const revenue = data?.revenue_by_day ?? []
+  const maxRevenue = Math.max(1, ...revenue.map((r) => r.value))
 
   return (
     <div className="min-h-screen bg-sand lg:grid lg:grid-cols-[260px_1fr]">
       {/* Sidebar (desktop) */}
       <aside className="hidden lg:block">
         <div className="sticky top-0 h-screen">
-          <Sidebar />
+          <Sidebar onLogout={doLogout} />
         </div>
       </aside>
 
@@ -130,7 +165,7 @@ export default function Dashboard() {
             onClick={() => setOpen(false)}
           />
           <div className="relative h-full w-72 max-w-[85%]">
-            <Sidebar onClose={() => setOpen(false)} />
+            <Sidebar onClose={() => setOpen(false)} onLogout={doLogout} />
           </div>
         </div>
       )}
@@ -168,7 +203,7 @@ export default function Dashboard() {
                   <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-gold" />
                 </button>
                 <span className="grid h-10 w-10 place-items-center rounded-full bg-gold font-medium text-ink">
-                  {isAdmin ? 'A' : 'O'}
+                  {user.name.charAt(0).toUpperCase()}
                 </span>
               </div>
             </div>
@@ -178,7 +213,7 @@ export default function Dashboard() {
                 {isAdmin ? 'Admin dashboard' : 'Owner dashboard'}
               </p>
               <h1 className="mt-3 max-w-2xl font-display text-4xl font-semibold leading-tight md:text-6xl">
-                Welcome back, {isAdmin ? 'Admin' : 'Owner'}.
+                Welcome back, {user.name.split(' ')[0]}.
               </h1>
               <p className="mt-3 max-w-lg text-stone-200">
                 {isAdmin
@@ -189,16 +224,16 @@ export default function Dashboard() {
           </div>
         </section>
 
-        <main className="relative z-10 -mt-20 px-5 pb-16 sm:px-8">
+        <main id="overview" className="relative z-10 -mt-20 scroll-mt-4 px-5 pb-16 sm:px-8">
           {/* KPI cards */}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Kpi label="Rooms available" value={String(availableRooms)} note={`of ${totalRooms} total rooms`} icon={<BedDouble size={18} />} />
-            <Kpi label="Rooms sold" value={String(soldRooms)} note="booked for today" icon={<CalendarCheck size={18} />} />
-            <Kpi label="Occupancy" value={`${occupancy}%`} note="+4% vs last week" icon={<TrendingUp size={18} />} />
+            <Kpi label="Rooms available" value={data ? String(data.rooms_available) : '…'} note={`of ${data?.rooms_total ?? '…'} total rooms`} icon={<BedDouble size={18} />} />
+            <Kpi label="Rooms sold" value={data ? String(data.rooms_sold) : '…'} note="booked tonight" icon={<CalendarCheck size={18} />} />
+            <Kpi label="Occupancy" value={data ? `${data.occupancy_pct}%` : '…'} note="rooms sold tonight" icon={<TrendingUp size={18} />} />
             {isAdmin ? (
-              <Kpi label="Total users" value="1,284" note="+36 this week" icon={<Users size={18} />} />
+              <Kpi label="Total users" value={data?.total_users != null ? String(data.total_users) : '…'} note="registered accounts" icon={<Users size={18} />} />
             ) : (
-              <Kpi label="Revenue (7 days)" value={`$${weekTotal.toLocaleString('en-US')}`} note="USD equivalent" icon={<TrendingUp size={18} />} />
+              <Kpi label="Revenue (7 days)" value={data ? `$${data.revenue_7d_usd.toLocaleString('en-US')}` : '…'} note="USD equivalent" icon={<TrendingUp size={18} />} />
             )}
           </div>
 
@@ -208,7 +243,7 @@ export default function Dashboard() {
               <h2 className="font-display text-2xl font-semibold">Revenue this week</h2>
               <p className="text-sm text-stone-500">USD equivalent</p>
               <div className="mt-6 flex h-52 items-end gap-3">
-                {weekRevenue.map((d) => (
+                {revenue.map((d) => (
                   <div key={d.day} className="flex h-full flex-1 flex-col justify-end gap-2 text-center">
                     <div
                       className="rounded-t-xl bg-gradient-to-t from-brand-900 to-brand-600"
@@ -222,33 +257,28 @@ export default function Dashboard() {
             </section>
 
             {/* Rooms available vs sold */}
-            <section className="rounded-3xl bg-white p-6 shadow-lg shadow-black/5">
+            <section id="properties" className="scroll-mt-6 rounded-3xl bg-white p-6 shadow-lg shadow-black/5">
               <h2 className="font-display text-2xl font-semibold">Rooms: available vs sold</h2>
               <div className="mt-5 space-y-5">
-                {stays.map((s) => {
-                  const total = s.rooms.reduce((n, r) => n + r.total, 0)
-                  const free = s.rooms.reduce((n, r) => n + r.available, 0)
-                  const sold = total - free
-                  return (
-                    <div key={s.id}>
-                      <div className="flex items-baseline justify-between gap-3 text-sm">
-                        <p className="font-medium">{s.name}</p>
-                        <p className="shrink-0 text-stone-500">
-                          {sold} sold · {free} free
-                        </p>
-                      </div>
-                      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-stone-200">
-                        <div className="h-full rounded-full bg-gold" style={{ width: `${(sold / total) * 100}%` }} />
-                      </div>
+                {data?.properties.map((p) => (
+                  <div key={p.id}>
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <p className="font-medium">{p.name}</p>
+                      <p className="shrink-0 text-stone-500">
+                        {p.sold} sold · {p.available} free
+                      </p>
                     </div>
-                  )
-                })}
+                    <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-stone-200">
+                      <div className="h-full rounded-full bg-gold" style={{ width: `${p.total ? (p.sold / p.total) * 100 : 0}%` }} />
+                    </div>
+                  </div>
+                ))}
               </div>
             </section>
           </div>
 
           {/* Recent bookings */}
-          <section className="mt-6 rounded-3xl bg-white p-6 shadow-lg shadow-black/5">
+          <section id="bookings" className="mt-6 scroll-mt-6 rounded-3xl bg-white p-6 shadow-lg shadow-black/5">
             <h2 className="font-display text-2xl font-semibold">Recent bookings</h2>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[640px] text-left text-sm">
@@ -263,16 +293,25 @@ export default function Dashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {bookings.map((b) => (
-                    <tr key={b.id}>
-                      <td className="py-4 pr-4 font-medium">{b.id}</td>
+                  {data?.recent_bookings.map((b) => (
+                    <tr key={b.code}>
+                      <td className="py-4 pr-4 font-medium">
+                        {b.code}
+                        {!b.is_seed && (
+                          <span className="ml-2 rounded-full bg-gold/20 px-2 py-0.5 text-[10px] font-semibold uppercase text-[#7a5a28]">
+                            Live
+                          </span>
+                        )}
+                      </td>
                       <td className="py-4 pr-4">{b.guest}</td>
                       <td className="py-4 pr-4 text-stone-600">{b.stay}</td>
-                      <td className="py-4 pr-4 text-stone-600">{b.dates}</td>
-                      <td className="py-4 pr-4">{b.amount}</td>
+                      <td className="py-4 pr-4 text-stone-600">
+                        {formatDate(b.check_in)} – {formatDate(b.check_out)}
+                      </td>
+                      <td className="py-4 pr-4">{formatPrice(b.amount, b.currency)}</td>
                       <td className="py-4">
-                        <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyle[b.status]}`}>
-                          {b.status}
+                        <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyle[b.status] ?? ''}`}>
+                          {statusLabel[b.status] ?? b.status}
                         </span>
                       </td>
                     </tr>
@@ -280,9 +319,11 @@ export default function Dashboard() {
                 </tbody>
               </table>
             </div>
+            {!data && !error && <p className="py-6 text-center text-stone-500">Loading…</p>}
+            {error && <p className="py-6 text-center text-red-700">{error}</p>}
           </section>
 
-          <p className="mt-8 text-center text-xs text-stone-500">© Staytour · Demo project: sample data only</p>
+          <p className="mt-8 text-center text-xs text-stone-500">© Staytour · Updates every 10 seconds · Test data only</p>
         </main>
       </div>
     </div>

@@ -4,6 +4,9 @@ import Home from './pages/Home'
 import Auth from './pages/Auth'
 import StayDetail from './pages/StayDetail'
 import Dashboard from './pages/Dashboard'
+import Search from './pages/Search'
+import MyBookings from './pages/MyBookings'
+import { AuthProvider } from './lib/auth'
 
 // Go back to the top whenever the page changes.
 function ScrollToTop() {
@@ -17,6 +20,7 @@ function ScrollToTop() {
 export default function App() {
   return (
     <BrowserRouter>
+      <AuthProvider>
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<Home />} />
@@ -24,8 +28,11 @@ export default function App() {
         <Route path="/signup" element={<Auth mode="signup" />} />
         <Route path="/stays/:id" element={<StayDetail />} />
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/bookings" element={<MyBookings />} />
+        <Route path="/search" element={<Search />} />
         <Route path="*" element={<Home />} />
       </Routes>
+      </AuthProvider>
     </BrowserRouter>
   )
 }

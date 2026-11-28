@@ -1,27 +1,43 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, MapPin, Star } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Check, MapPin, Star } from 'lucide-react'
 import { Logo } from '../components/Logo'
-import { formatPrice, lowestPrice, stays } from '../data/stays'
+import UserNav from '../components/UserNav'
+import { formatPrice, lowestPrice, type Booking, type Stay } from '../data/stays'
+import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { useApi } from '../lib/useApi'
 
 const fieldClass =
   'w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-base text-ink outline-none focus:border-brand-600'
 
 export default function StayDetail() {
   const { id } = useParams()
-  const stay = stays.find((s) => s.id === id)
+  const navigate = useNavigate()
+  const { user } = useAuth()
 
   const [roomIndex, setRoomIndex] = useState(0)
   const [checkIn, setCheckIn] = useState('')
   const [checkOut, setCheckOut] = useState('')
   const [guests, setGuests] = useState('2')
   const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [booked, setBooked] = useState<Booking | null>(null)
+  const [version, setVersion] = useState(0)
+
+  // Ask the backend how many rooms are free for the chosen dates.
+  const datesOk = checkIn !== '' && checkOut !== '' && checkOut > checkIn
+  const dates = datesOk ? `&check_in=${checkIn}&check_out=${checkOut}` : ''
+  const { data: stay, error, loading } = useApi<Stay>(`/stays/${id}?v=${version}${dates}`)
 
   if (!stay) {
     return (
       <div className="grid min-h-screen place-items-center px-4 text-center">
         <div>
-          <h1 className="font-display text-4xl font-semibold">Stay not found</h1>
+          <h1 className="font-display text-4xl font-semibold">
+            {loading ? 'Loading…' : error === 'Stay not found.' ? 'Stay not found' : 'Something went wrong'}
+          </h1>
+          {!loading && error && <p className="mt-2 text-stone-600">{error}</p>}
           <Link to="/" className="mt-4 inline-block text-brand-700 hover:underline">
             Back to home
           </Link>
@@ -30,32 +46,44 @@ export default function StayDetail() {
     )
   }
 
-  const room = stay.rooms[roomIndex]
+  const room = stay.rooms[Math.min(roomIndex, stay.rooms.length - 1)]
   const today = new Date().toISOString().slice(0, 10)
-  const nights =
-    checkIn && checkOut
-      ? Math.max(0, Math.round((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000))
-      : 0
+  const nights = datesOk ? Math.round((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000) : 0
   const total = nights * room.price
 
-  function reserve(e: FormEvent) {
+  async function reserve(e: FormEvent) {
     e.preventDefault()
+    setMessage('')
+    if (!user) {
+      navigate(`/login?next=${encodeURIComponent(`/stays/${id}`)}`)
+      return
+    }
     if (nights < 1) {
       setMessage('Please choose check-in and check-out dates (at least 1 night).')
       return
     }
-    // Booking and payment will be connected to the backend later.
-    setMessage('Design preview: booking and payment will be connected soon.')
+    setBusy(true)
+    try {
+      const b = await api<Booking>('/bookings', {
+        method: 'POST',
+        body: { room_id: room.id, check_in: checkIn, check_out: checkOut, guests: Number(guests) },
+      })
+      setBooked(b)
+      setVersion((v) => v + 1) // reload the room counts
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Booking failed.')
+    } finally {
+      setBusy(false)
+    }
   }
+
+  const when = datesOk ? 'for your dates' : 'tonight'
 
   return (
     <div className="min-h-screen bg-sand">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-5">
         <Logo />
-        <Link to="/" className="flex items-center gap-2 text-sm text-stone-600 hover:text-ink">
-          <ArrowLeft size={16} />
-          Back to stays
-        </Link>
+        <UserNav />
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-20">
@@ -104,10 +132,9 @@ export default function StayDetail() {
             <div className="mt-4 space-y-3">
               {stay.rooms.map((r, i) => {
                 const soldOut = r.available === 0
-                const sold = r.total - r.available
                 return (
                   <button
-                    key={r.name}
+                    key={r.id}
                     type="button"
                     disabled={soldOut}
                     aria-pressed={roomIndex === i}
@@ -120,8 +147,9 @@ export default function StayDetail() {
                       <p className="text-lg font-semibold">{r.name}</p>
                       <p className="text-sm text-stone-600">{r.beds}</p>
                       <p className={`mt-2 text-sm ${soldOut ? 'text-red-700' : r.available <= 2 ? 'text-amber-700' : 'text-brand-700'}`}>
-                        {soldOut ? 'Sold out' : `${r.available} of ${r.total} rooms available`}
-                        {!soldOut && ` · ${sold} sold`}
+                        {soldOut
+                          ? `Sold out ${when}`
+                          : `${r.available} of ${r.total} rooms available ${when} · ${r.total - r.available} sold`}
                       </p>
                     </div>
                     <p className="shrink-0 text-right">
@@ -144,82 +172,111 @@ export default function StayDetail() {
 
           {/* Booking box */}
           <aside className="lg:sticky lg:top-6 lg:self-start">
-            <form onSubmit={reserve} className="rounded-3xl bg-white p-6 shadow-xl shadow-black/10">
-              <p>
-                <span className="text-2xl font-semibold">{formatPrice(room.price, stay.currency)}</span>
-                <span className="text-stone-600"> / night</span>
-              </p>
-              <p className="mt-1 text-sm text-stone-600">{room.name}</p>
-
-              <div className="mt-5 grid grid-cols-2 gap-3">
-                <label className="text-xs font-medium uppercase tracking-wide text-stone-500">
-                  Check-in
-                  <input
-                    className={`${fieldClass} mt-1 normal-case`}
-                    type="date"
-                    min={today}
-                    value={checkIn}
-                    onChange={(e) => {
-                      setCheckIn(e.target.value)
-                      setMessage('')
-                    }}
-                  />
-                </label>
-                <label className="text-xs font-medium uppercase tracking-wide text-stone-500">
-                  Check-out
-                  <input
-                    className={`${fieldClass} mt-1 normal-case`}
-                    type="date"
-                    min={checkIn || today}
-                    value={checkOut}
-                    onChange={(e) => {
-                      setCheckOut(e.target.value)
-                      setMessage('')
-                    }}
-                  />
-                </label>
-              </div>
-
-              <label className="mt-3 block text-xs font-medium uppercase tracking-wide text-stone-500">
-                Guests
-                <select className={`${fieldClass} mt-1 normal-case`} value={guests} onChange={(e) => setGuests(e.target.value)}>
-                  {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
-                    <option key={n} value={n}>
-                      {n} {n === 1 ? 'guest' : 'guests'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {nights > 0 && (
-                <div className="mt-5 space-y-2 border-t border-stone-200 pt-4 text-sm text-stone-700">
-                  <p className="flex justify-between">
-                    <span>
-                      {formatPrice(room.price, stay.currency)} × {nights} {nights === 1 ? 'night' : 'nights'}
-                    </span>
-                    <span>{formatPrice(total, stay.currency)}</span>
-                  </p>
-                  <p className="flex justify-between text-base font-semibold text-ink">
-                    <span>Total</span>
-                    <span>{formatPrice(total, stay.currency)}</span>
-                  </p>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                className="mt-5 w-full rounded-2xl bg-brand-700 px-8 py-4 font-medium text-white transition-colors hover:bg-brand-600"
-              >
-                Reserve
-              </button>
-              <p className="mt-3 text-center text-xs text-stone-500">You won't be charged. Test payments only.</p>
-
-              {message && (
-                <p role="status" className="mt-4 rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-700">
-                  {message}
+            {booked ? (
+              <div className="rounded-3xl bg-white p-6 shadow-xl shadow-black/10">
+                <p className="text-sm font-medium uppercase tracking-wide text-brand-700">Booking confirmed</p>
+                <p className="mt-2 font-display text-4xl font-semibold">{booked.code}</p>
+                <p className="mt-3 text-stone-700">
+                  {booked.room_name}, {booked.nights} {booked.nights === 1 ? 'night' : 'nights'}
                 </p>
-              )}
-            </form>
+                <p className="text-stone-600">
+                  {booked.check_in} to {booked.check_out}
+                </p>
+                <p className="mt-3 text-lg font-semibold">{formatPrice(booked.total_amount, booked.currency)}</p>
+                <p className="mt-1 text-xs text-stone-500">Test mode: no real payment was taken.</p>
+                <Link
+                  to="/bookings"
+                  className="mt-5 block rounded-2xl bg-brand-700 px-6 py-3 text-center font-medium text-white hover:bg-brand-600"
+                >
+                  View my bookings
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setBooked(null)}
+                  className="mt-3 w-full text-center text-sm text-stone-600 hover:text-ink"
+                >
+                  Book another stay
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={reserve} className="rounded-3xl bg-white p-6 shadow-xl shadow-black/10">
+                <p>
+                  <span className="text-2xl font-semibold">{formatPrice(room.price, stay.currency)}</span>
+                  <span className="text-stone-600"> / night</span>
+                </p>
+                <p className="mt-1 text-sm text-stone-600">{room.name}</p>
+
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <label className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                    Check-in
+                    <input
+                      className={`${fieldClass} mt-1 normal-case`}
+                      type="date"
+                      min={today}
+                      value={checkIn}
+                      onChange={(e) => {
+                        setCheckIn(e.target.value)
+                        setMessage('')
+                      }}
+                    />
+                  </label>
+                  <label className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                    Check-out
+                    <input
+                      className={`${fieldClass} mt-1 normal-case`}
+                      type="date"
+                      min={checkIn || today}
+                      value={checkOut}
+                      onChange={(e) => {
+                        setCheckOut(e.target.value)
+                        setMessage('')
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <label className="mt-3 block text-xs font-medium uppercase tracking-wide text-stone-500">
+                  Guests
+                  <select className={`${fieldClass} mt-1 normal-case`} value={guests} onChange={(e) => setGuests(e.target.value)}>
+                    {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                      <option key={n} value={n}>
+                        {n} {n === 1 ? 'guest' : 'guests'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {nights > 0 && (
+                  <div className="mt-5 space-y-2 border-t border-stone-200 pt-4 text-sm text-stone-700">
+                    <p className="flex justify-between">
+                      <span>
+                        {formatPrice(room.price, stay.currency)} × {nights} {nights === 1 ? 'night' : 'nights'}
+                      </span>
+                      <span>{formatPrice(total, stay.currency)}</span>
+                    </p>
+                    <p className="flex justify-between text-base font-semibold text-ink">
+                      <span>Total</span>
+                      <span>{formatPrice(total, stay.currency)}</span>
+                    </p>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy || room.available === 0}
+                  className="mt-5 w-full rounded-2xl bg-brand-700 px-8 py-4 font-medium text-white transition-colors hover:bg-brand-600 disabled:opacity-60"
+                >
+                  {busy ? 'Booking…' : user ? 'Reserve' : 'Log in to reserve'}
+                </button>
+                <p className="mt-3 text-center text-xs text-stone-500">You won't be charged. Test payments only.</p>
+
+                {message && (
+                  <p role="status" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {message}
+                  </p>
+                )}
+              </form>
+            )}
             <p className="mt-4 text-center text-sm text-stone-600">
               Starting from {formatPrice(lowestPrice(stay), stay.currency)} / night
             </p>

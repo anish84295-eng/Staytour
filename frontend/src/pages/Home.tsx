@@ -1,8 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Logo } from '../components/Logo'
-import { formatPrice, lowestPrice, stays } from '../data/stays'
-import { CalendarDays, MapPin, Search, Star, Users } from 'lucide-react'
+import StayCard from '../components/StayCard'
+import UserNav from '../components/UserNav'
+import type { Stay } from '../data/stays'
+import { useApi } from '../lib/useApi'
+import { CalendarDays, MapPin, Search, Users } from 'lucide-react'
 
 const categories = ['All', 'Hotel', 'Resort', 'Farmhouse', 'Villa', 'Palace', 'Homestay']
 
@@ -63,6 +66,23 @@ const inputClass =
 export default function Home() {
   const [category, setCategory] = useState('All')
   const [slide, setSlide] = useState(0)
+  const [where, setWhere] = useState('')
+  const [checkIn, setCheckIn] = useState('')
+  const [checkOut, setCheckOut] = useState('')
+  const [guests, setGuests] = useState('2')
+  const navigate = useNavigate()
+  const { data: stays, loading, error } = useApi<Stay[]>('/stays')
+
+  function search(e: FormEvent) {
+    e.preventDefault()
+    const p = new URLSearchParams()
+    if (where.trim()) p.set('where', where.trim())
+    if (category !== 'All') p.set('category', category)
+    if (checkIn) p.set('checkIn', checkIn)
+    if (checkOut) p.set('checkOut', checkOut)
+    p.set('guests', guests)
+    navigate(`/search?${p.toString()}`)
+  }
 
   // Change the hero photo every 6 seconds (not if the visitor prefers reduced motion).
   useEffect(() => {
@@ -84,12 +104,7 @@ export default function Home() {
             <a href="#stays" className="hover:text-white">Destinations</a>
             <a href="#stays" className="hover:text-white">List your property</a>
           </nav>
-          <div className="flex items-center gap-3">
-            <Link to="/login" className="hidden text-sm text-white sm:block">Log in</Link>
-            <Link to="/signup" className="rounded-full bg-white px-5 py-2 text-sm font-medium text-brand-700">
-              Sign up
-            </Link>
-          </div>
+          <UserNav light />
         </header>
 
         <div className="relative z-10 mx-auto max-w-6xl px-4 pt-10 md:pt-20">
@@ -128,7 +143,7 @@ export default function Home() {
       {/* Search card */}
       <div className="relative z-10 mx-auto -mt-20 max-w-5xl px-4 md:-mt-24">
         <form
-          onSubmit={(e) => e.preventDefault()}
+          onSubmit={search}
           className="rounded-3xl bg-white p-4 shadow-xl shadow-black/10 md:p-6"
         >
           <div className="mb-4 flex flex-wrap gap-2">
@@ -151,16 +166,22 @@ export default function Home() {
 
           <div className="grid gap-3 md:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
             <Field label="Where" icon={<MapPin size={14} />}>
-              <input className={inputClass} type="text" placeholder="City, area or country" />
+              <input
+                className={inputClass}
+                type="text"
+                placeholder="City, area or country"
+                value={where}
+                onChange={(e) => setWhere(e.target.value)}
+              />
             </Field>
             <Field label="Check-in" icon={<CalendarDays size={14} />}>
-              <input className={inputClass} type="date" />
+              <input className={inputClass} type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} />
             </Field>
             <Field label="Check-out" icon={<CalendarDays size={14} />}>
-              <input className={inputClass} type="date" />
+              <input className={inputClass} type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} />
             </Field>
             <Field label="Guests" icon={<Users size={14} />}>
-              <select className={inputClass} defaultValue="2">
+              <select className={inputClass} value={guests} onChange={(e) => setGuests(e.target.value)}>
                 {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
                   <option key={n} value={n}>
                     {n} {n === 1 ? 'guest' : 'guests'}
@@ -182,44 +203,29 @@ export default function Home() {
       {/* Featured stays */}
       <section id="stays" className="mx-auto max-w-6xl px-4 pb-24 pt-20">
         <h2 className="font-display text-4xl font-semibold md:text-5xl">Featured stays</h2>
-        <p className="mt-2 text-stone-600">Sample stays from around the world (demo data).</p>
+        <p className="mt-2 text-stone-600">Beautiful places to stay around the world.</p>
 
-        <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-          {stays.map((s) => (
-            <Link key={s.id} to={`/stays/${s.id}`} className="group block">
-              <div className="relative h-64 overflow-hidden rounded-3xl">
-                <div
-                  className="absolute inset-0 transition-transform duration-500 group-hover:scale-105"
-                  style={{ background: s.bg }}
-                >
-                  <img
-                    src={s.image}
-                    alt={`${s.name}, ${s.place}`}
-                    loading="lazy"
-                    className="h-full w-full object-cover"
-                    onError={(e) => (e.currentTarget.style.display = 'none')}
-                  />
-                </div>
-                <span className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-brand-700">
-                  {s.type}
-                </span>
+        {error && !stays && (
+          <p className="mt-10 rounded-2xl bg-red-50 px-5 py-4 text-red-700">{error}</p>
+        )}
+        {loading && !stays && (
+          <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="animate-pulse">
+                <div className="h-64 rounded-3xl bg-stone-200" />
+                <div className="mt-4 h-5 w-2/3 rounded bg-stone-200" />
+                <div className="mt-2 h-4 w-1/3 rounded bg-stone-200" />
               </div>
-              <div className="mt-4 flex items-start justify-between gap-4">
-                <div>
-                  <h3 className="text-lg font-semibold">{s.name}</h3>
-                  <p className="text-sm text-stone-600">{s.place}</p>
-                </div>
-                <p className="flex items-center gap-1 text-sm font-medium">
-                  <Star size={16} className="fill-gold text-gold" />
-                  {s.rating}
-                </p>
-              </div>
-              <p className="mt-2 text-sm text-stone-600">
-                <span className="text-lg font-semibold text-ink">{formatPrice(lowestPrice(s), s.currency)}</span> / night
-              </p>
-            </Link>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
+        {stays && (
+          <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+            {stays.map((s) => (
+              <StayCard key={s.id} stay={s} />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Footer */}
