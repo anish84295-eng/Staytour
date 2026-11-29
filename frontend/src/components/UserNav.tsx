@@ -13,7 +13,10 @@ export default function UserNav({ light = false }: { light?: boolean }) {
 
   if (!user) {
     return (
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 sm:gap-4">
+        <Link to="/destinations" className={`hidden text-sm sm:block ${link}`}>
+          Destinations
+        </Link>
         <Link to="/login" className={`hidden text-sm sm:block ${link}`}>
           Log in
         </Link>
@@ -26,6 +29,9 @@ export default function UserNav({ light = false }: { light?: boolean }) {
 
   return (
     <div className="flex items-center gap-3 sm:gap-4">
+      <Link to="/destinations" className={`hidden text-sm md:block ${link}`}>
+        Destinations
+      </Link>
       <NotificationBell light={light} />
       <Link to="/bookings" className={`hidden text-sm sm:block ${link}`}>
         My bookings

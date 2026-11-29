@@ -1,19 +1,28 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Logo } from '../components/Logo'
 import StayCard from '../components/StayCard'
 import UserNav from '../components/UserNav'
 import type { Stay } from '../data/stays'
 import { useApi } from '../lib/useApi'
 import { CalendarDays, MapPin, Search, Users } from 'lucide-react'
+import { FacebookIcon, InstagramIcon, LinkedinIcon, XIcon, YoutubeIcon } from '../components/SocialIcons'
 
 const categories = ['All', 'Hotel', 'Resort', 'Farmhouse', 'Villa', 'Palace', 'Homestay']
 
 const footerLinks: Record<string, string[]> = {
   Company: ['About', 'Contact', 'FAQ', 'Help'],
   Legal: ['Terms', 'Privacy', 'Cancellation policy'],
-  Follow: ['Instagram', 'LinkedIn', 'Facebook', 'X', 'YouTube'],
 }
+
+// Social profiles. Replace each link with your own profile when you have one.
+const socials = [
+  { name: 'Instagram', href: 'https://www.instagram.com/', icon: InstagramIcon },
+  { name: 'LinkedIn', href: 'https://www.linkedin.com/', icon: LinkedinIcon },
+  { name: 'Facebook', href: 'https://www.facebook.com/', icon: FacebookIcon },
+  { name: 'X', href: 'https://x.com/', icon: XIcon },
+  { name: 'YouTube', href: 'https://www.youtube.com/', icon: YoutubeIcon },
+]
 
 // Hero background photos. They fade into each other every few seconds.
 // "position" decides which part of the tall photo stays visible on a wide screen.
@@ -101,7 +110,7 @@ export default function Home() {
           <Logo light />
           <nav className="hidden items-center gap-8 text-sm text-stone-100 md:flex">
             <a href="#stays" className="hover:text-white">Stays</a>
-            <a href="#stays" className="hover:text-white">Destinations</a>
+            <Link to="/destinations" className="hover:text-white">Destinations</Link>
             <a href="#stays" className="hover:text-white">List your property</a>
           </nav>
           <UserNav light />
@@ -230,12 +239,26 @@ export default function Home() {
 
       {/* Footer */}
       <footer className="bg-ink text-stone-300">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-[1.5fr_1fr_1fr]">
           <div>
             <Logo light />
             <p className="mt-4 max-w-xs text-sm text-stone-400">
               Book hotels, villas, farmhouses and palaces anywhere in the world.
             </p>
+            <div className="mt-5 flex gap-3">
+              {socials.map(({ name, href, icon: Icon }) => (
+                <a
+                  key={name}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={name}
+                  className="grid h-10 w-10 place-items-center rounded-full border border-white/15 text-stone-300 transition-colors hover:border-gold hover:text-gold"
+                >
+                  <Icon size={18} />
+                </a>
+              ))}
+            </div>
           </div>
           {Object.entries(footerLinks).map(([title, links]) => (
             <div key={title}>

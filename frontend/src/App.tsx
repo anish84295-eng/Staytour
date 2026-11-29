@@ -6,6 +6,8 @@ import StayDetail from './pages/StayDetail'
 import Dashboard from './pages/Dashboard'
 import Search from './pages/Search'
 import MyBookings from './pages/MyBookings'
+import Destinations from './pages/Destinations'
+import Destination from './pages/Destination'
 import { AuthProvider } from './lib/auth'
 
 // Go back to the top whenever the page changes.
@@ -30,6 +32,8 @@ export default function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/bookings" element={<MyBookings />} />
         <Route path="/search" element={<Search />} />
+        <Route path="/destinations" element={<Destinations />} />
+        <Route path="/destinations/:slug" element={<Destination />} />
         <Route path="*" element={<Home />} />
       </Routes>
       </AuthProvider>
