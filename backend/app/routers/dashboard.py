@@ -5,9 +5,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Booking, RoomType, RoomUnit, Stay, User
+from app.models import Booking, Review, RoomType, RoomUnit, Stay, User
 from app.security import require_role
-from app.services import to_usd
+from app.services import expire_pending, to_usd
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -15,6 +15,7 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 @router.get("/summary")
 def summary(user: User = Depends(require_role("owner", "admin")), db: Session = Depends(get_db)):
     today = date.today()
+    expire_pending(db)
 
     stay_q = select(Stay).order_by(Stay.id)
     if user.role == "owner":
@@ -59,7 +60,7 @@ def summary(user: User = Depends(require_role("owner", "admin")), db: Session = 
     rooms_total = sum(p["total"] for p in properties)
     rooms_sold = sum(p["sold"] for p in properties)
 
-    # Revenue of the last 7 days = bookings made on those days (cancelled ones do not count).
+    # Revenue of the last 7 days = PAID bookings made on those days (unpaid, cancelled and refunded do not count).
     since = datetime.now(timezone.utc) - timedelta(days=7)
     recent = db.execute(
         select(Booking, Stay)
@@ -70,14 +71,15 @@ def summary(user: User = Depends(require_role("owner", "admin")), db: Session = 
     ).all()
     by_day: dict[date, float] = {today - timedelta(days=i): 0.0 for i in range(6, -1, -1)}
     for b, _stay in recent:
-        if b.status == "cancelled":
+        if b.status == "cancelled" or b.payment_status != "paid":
             continue
         d = b.created_at.astimezone(timezone.utc).date()
         if d in by_day:
             by_day[d] += to_usd(b.total_amount, b.currency)
 
     latest = db.execute(
-        select(Booking, RoomType, Stay)
+        select(Booking, RoomType, Stay, User.phone)
+        .outerjoin(User, Booking.user_id == User.id)
         .join(RoomUnit, Booking.unit_id == RoomUnit.id)
         .join(RoomType, RoomUnit.room_type_id == RoomType.id)
         .join(Stay, RoomType.stay_id == Stay.id)
@@ -86,8 +88,21 @@ def summary(user: User = Depends(require_role("owner", "admin")), db: Session = 
         .limit(8)
     ).all()
 
+    reviews = db.execute(
+        select(Review, Stay)
+        .join(Stay, Review.stay_id == Stay.id)
+        .where(Stay.id.in_(stay_ids))
+        .order_by(Review.created_at.desc())
+        .limit(6)
+    ).all()
+
     return {
         "role": user.role,
+        "recent_reviews": [
+            {"stay": s.name, "author": r.author_name, "rating": r.rating, "comment": r.comment,
+             "created_at": r.created_at.isoformat()}
+            for r, s in reviews
+        ],
         "rooms_total": rooms_total,
         "rooms_sold": rooms_sold,
         "rooms_available": rooms_total - rooms_sold,
@@ -100,6 +115,7 @@ def summary(user: User = Depends(require_role("owner", "admin")), db: Session = 
             {
                 "code": b.code,
                 "guest": b.guest_name,
+                "guest_phone": phone,  # owners and admins need it for pickups and late check-in
                 "stay": s.name,
                 "check_in": b.check_in.isoformat(),
                 "check_out": b.check_out.isoformat(),
@@ -107,7 +123,8 @@ def summary(user: User = Depends(require_role("owner", "admin")), db: Session = 
                 "currency": b.currency,
                 "status": b.status,
                 "is_seed": b.is_seed,
+                "payment_status": b.payment_status,
             }
-            for b, _rt, s in latest
+            for b, _rt, s, phone in latest
         ],
     }

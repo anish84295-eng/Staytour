@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, Lock, Mail, User } from 'lucide-react'
 import { Logo } from '../components/Logo'
+import PhoneInput from '../components/PhoneInput'
 import { useAuth } from '../lib/auth'
 
 type Mode = 'login' | 'signup'
@@ -25,6 +26,7 @@ export default function Auth({ mode }: { mode: Mode }) {
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState('customer')
   const [show, setShow] = useState(false)
@@ -37,7 +39,7 @@ export default function Auth({ mode }: { mode: Mode }) {
     try {
       const user = isLogin
         ? await login(email.trim(), password)
-        : await register(name.trim(), email.trim(), password, role as 'customer' | 'owner')
+        : await register(name.trim(), email.trim(), phone.trim(), password, role as 'customer' | 'owner')
       const next = params.get('next')
       if (next && next.startsWith('/') && !next.startsWith('//')) navigate(next)
       else navigate(user.role === 'customer' ? '/' : '/dashboard')
@@ -145,6 +147,8 @@ export default function Auth({ mode }: { mode: Mode }) {
                 onChange={(e) => setEmail(e.target.value)}
               />
             </label>
+
+            {!isLogin && <PhoneInput onChange={setPhone} wrapClass={inputWrap} inputClass={inputClass} />}
 
             <label className={inputWrap}>
               <Lock size={18} className="text-stone-500" />

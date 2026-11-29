@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Check, MapPin, Star } from 'lucide-react'
 import { Logo } from '../components/Logo'
+import PayBox from '../components/PayBox'
 import UserNav from '../components/UserNav'
-import { formatPrice, lowestPrice, type Booking, type Stay } from '../data/stays'
+import { Stars } from '../components/Stars'
+import { formatPrice, lowestPrice, type Booking, type Review, type Stay } from '../data/stays'
+import { formatDate } from '../lib/format'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useApi } from '../lib/useApi'
@@ -15,12 +18,14 @@ export default function StayDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const [params] = useSearchParams()
 
   const [roomIndex, setRoomIndex] = useState(0)
-  const [checkIn, setCheckIn] = useState('')
-  const [checkOut, setCheckOut] = useState('')
+  const [checkIn, setCheckIn] = useState(params.get('checkIn') ?? '')
+  const [checkOut, setCheckOut] = useState(params.get('checkOut') ?? '')
   const [guests, setGuests] = useState('2')
   const [message, setMessage] = useState('')
+  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [booked, setBooked] = useState<Booking | null>(null)
   const [version, setVersion] = useState(0)
@@ -29,6 +34,7 @@ export default function StayDetail() {
   const datesOk = checkIn !== '' && checkOut !== '' && checkOut > checkIn
   const dates = datesOk ? `&check_in=${checkIn}&check_out=${checkOut}` : ''
   const { data: stay, error, loading } = useApi<Stay>(`/stays/${id}?v=${version}${dates}`)
+  const { data: reviews } = useApi<Review[]>(`/stays/${id}/reviews`)
 
   if (!stay) {
     return (
@@ -68,10 +74,30 @@ export default function StayDetail() {
         method: 'POST',
         body: { room_id: room.id, check_in: checkIn, check_out: checkOut, guests: Number(guests) },
       })
-      setBooked(b)
+      setBooked(b) // pending: the guest pays next
       setVersion((v) => v + 1) // reload the room counts
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Booking failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const soldOutForDates = room.available === 0
+
+  async function joinWaitlist() {
+    setMessage('')
+    setNotice('')
+    if (!user) {
+      navigate(`/login?next=${encodeURIComponent(`/stays/${id}?checkIn=${checkIn}&checkOut=${checkOut}`)}`)
+      return
+    }
+    setBusy(true)
+    try {
+      await api('/waitlist', { method: 'POST', body: { room_id: room.id, check_in: checkIn, check_out: checkOut } })
+      setNotice("You're on the waitlist. We'll notify you if a room becomes free.")
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not join the waitlist.')
     } finally {
       setBusy(false)
     }
@@ -136,10 +162,13 @@ export default function StayDetail() {
                   <button
                     key={r.id}
                     type="button"
-                    disabled={soldOut}
                     aria-pressed={roomIndex === i}
-                    onClick={() => setRoomIndex(i)}
-                    className={`flex w-full items-center justify-between gap-4 rounded-2xl border bg-white p-5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                    onClick={() => {
+                      setRoomIndex(i)
+                      setNotice('')
+                      setMessage('')
+                    }}
+                    className={`flex w-full items-center justify-between gap-4 rounded-2xl border bg-white p-5 text-left transition-colors ${soldOut ? 'opacity-75' : ''} ${
                       roomIndex === i ? 'border-brand-700 ring-2 ring-brand-700/15' : 'border-stone-200 hover:border-brand-600'
                     }`}
                   >
@@ -161,6 +190,29 @@ export default function StayDetail() {
               })}
             </div>
 
+            <h2 className="mt-10 font-display text-3xl font-semibold">Guest reviews</h2>
+            <p className="mt-1 flex items-center gap-2 text-stone-600">
+              <Stars value={Number(stay.rating)} />
+              <span>
+                {stay.rating} from {stay.reviews} reviews
+              </span>
+            </p>
+            <div className="mt-4 space-y-4">
+              {reviews?.length === 0 && <p className="text-stone-600">No written reviews yet.</p>}
+              {reviews?.map((r) => (
+                <article key={r.id} className="rounded-2xl border border-stone-200 bg-white p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-medium">{r.author}</p>
+                    <p className="text-sm text-stone-500">{formatDate(r.created_at.slice(0, 10))}</p>
+                  </div>
+                  <div className="mt-1">
+                    <Stars value={r.rating} size={14} />
+                  </div>
+                  {r.comment && <p className="mt-3 whitespace-pre-line text-stone-700">{r.comment}</p>}
+                </article>
+              ))}
+            </div>
+
             <h2 className="mt-10 font-display text-3xl font-semibold">Location</h2>
             <div className="mt-4 grid h-56 place-items-center rounded-3xl border border-dashed border-stone-300 bg-white text-stone-500">
               <p className="flex items-center gap-2">
@@ -172,7 +224,19 @@ export default function StayDetail() {
 
           {/* Booking box */}
           <aside className="lg:sticky lg:top-6 lg:self-start">
-            {booked ? (
+            {booked && booked.status === 'pending' ? (
+              <PayBox
+                booking={booked}
+                onPaid={(b) => {
+                  setBooked(b)
+                  setVersion((v) => v + 1)
+                }}
+                onReleased={() => {
+                  setBooked(null)
+                  setVersion((v) => v + 1)
+                }}
+              />
+            ) : booked ? (
               <div className="rounded-3xl bg-white p-6 shadow-xl shadow-black/10">
                 <p className="text-sm font-medium uppercase tracking-wide text-brand-700">Booking confirmed</p>
                 <p className="mt-2 font-display text-4xl font-semibold">{booked.code}</p>
@@ -183,7 +247,7 @@ export default function StayDetail() {
                   {booked.check_in} to {booked.check_out}
                 </p>
                 <p className="mt-3 text-lg font-semibold">{formatPrice(booked.total_amount, booked.currency)}</p>
-                <p className="mt-1 text-xs text-stone-500">Test mode: no real payment was taken.</p>
+                <p className="mt-1 text-xs text-stone-500">Paid with the test payment method. No real money was taken.</p>
                 <Link
                   to="/bookings"
                   className="mt-5 block rounded-2xl bg-brand-700 px-6 py-3 text-center font-medium text-white hover:bg-brand-600"
@@ -217,6 +281,7 @@ export default function StayDetail() {
                       onChange={(e) => {
                         setCheckIn(e.target.value)
                         setMessage('')
+                        setNotice('')
                       }}
                     />
                   </label>
@@ -230,6 +295,7 @@ export default function StayDetail() {
                       onChange={(e) => {
                         setCheckOut(e.target.value)
                         setMessage('')
+                        setNotice('')
                       }}
                     />
                   </label>
@@ -261,14 +327,38 @@ export default function StayDetail() {
                   </div>
                 )}
 
-                <button
-                  type="submit"
-                  disabled={busy || room.available === 0}
-                  className="mt-5 w-full rounded-2xl bg-brand-700 px-8 py-4 font-medium text-white transition-colors hover:bg-brand-600 disabled:opacity-60"
-                >
-                  {busy ? 'Booking…' : user ? 'Reserve' : 'Log in to reserve'}
-                </button>
-                <p className="mt-3 text-center text-xs text-stone-500">You won't be charged. Test payments only.</p>
+                {soldOutForDates ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={joinWaitlist}
+                      disabled={busy || !datesOk || !!notice}
+                      className="mt-5 w-full rounded-2xl bg-gold px-8 py-4 font-medium text-ink transition-colors hover:brightness-95 disabled:opacity-60"
+                    >
+                      {busy ? 'Please wait…' : notice ? 'On the waitlist' : 'Join the waitlist'}
+                    </button>
+                    <p className="mt-3 text-center text-xs text-stone-500">
+                      {datesOk ? 'This room is sold out for your dates.' : 'Sold out tonight. Choose your dates to check or join the waitlist.'}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="mt-5 w-full rounded-2xl bg-brand-700 px-8 py-4 font-medium text-white transition-colors hover:bg-brand-600 disabled:opacity-60"
+                    >
+                      {busy ? 'Booking…' : user ? 'Reserve and pay' : 'Log in to reserve'}
+                    </button>
+                    <p className="mt-3 text-center text-xs text-stone-500">You won't be charged. Test payments only.</p>
+                  </>
+                )}
+
+                {notice && (
+                  <p role="status" className="mt-4 rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-700">
+                    {notice}
+                  </p>
+                )}
 
                 {message && (
                   <p role="status" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">

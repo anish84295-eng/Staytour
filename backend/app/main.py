@@ -2,9 +2,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import auth, bookings, dashboard, stays
+from app.routers import auth, bookings, dashboard, notifications, payments, reviews, stays, waitlist
 
-app = FastAPI(title="Staytour API", version="0.2.0")
+app = FastAPI(title="Staytour API", version="0.5.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -17,9 +17,13 @@ app.include_router(auth.router)
 app.include_router(stays.router)
 app.include_router(bookings.router)
 app.include_router(dashboard.router)
+app.include_router(payments.router)
+app.include_router(reviews.router)
+app.include_router(waitlist.router)
+app.include_router(notifications.router)
 
 
 @app.get("/health")
 def health():
     # Used by UptimeRobot. It must NOT touch the database (the free database sleeps).
-    return {"status": "ok", "service": "staytour-api", "version": "0.2.0"}
+    return {"status": "ok", "service": "staytour-api", "version": "0.5.0"}

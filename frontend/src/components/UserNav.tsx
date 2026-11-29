@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import NotificationBell from './NotificationBell'
 
 // Top-right links: Log in / Sign up, or My bookings / Dashboard / Log out.
 export default function UserNav({ light = false }: { light?: boolean }) {
@@ -24,7 +25,8 @@ export default function UserNav({ light = false }: { light?: boolean }) {
   }
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex items-center gap-3 sm:gap-4">
+      <NotificationBell light={light} />
       <Link to="/bookings" className={`hidden text-sm sm:block ${link}`}>
         My bookings
       </Link>

@@ -1,14 +1,14 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, getToken, setToken } from './api'
 
-export type User = { id: number; name: string; email: string; role: 'customer' | 'owner' | 'admin' }
+export type User = { id: number; name: string; email: string; role: 'customer' | 'owner' | 'admin'; phone?: string | null }
 type TokenResponse = { access_token: string; user: User }
 
 type AuthValue = {
   user: User | null
   ready: boolean
   login: (email: string, password: string) => Promise<User>
-  register: (name: string, email: string, password: string, role: 'customer' | 'owner') => Promise<User>
+  register: (name: string, email: string, phone: string, password: string, role: 'customer' | 'owner') => Promise<User>
   logout: () => void
 }
 
@@ -37,8 +37,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return r.user
   }
 
-  async function register(name: string, email: string, password: string, role: 'customer' | 'owner') {
-    const r = await api<TokenResponse>('/auth/register', { method: 'POST', body: { name, email, password, role } })
+  async function register(name: string, email: string, phone: string, password: string, role: 'customer' | 'owner') {
+    const r = await api<TokenResponse>('/auth/register', { method: 'POST', body: { name, email, phone, password, role } })
     setToken(r.access_token)
     setUser(r.user)
     return r.user

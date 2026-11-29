@@ -29,6 +29,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="customer")  # customer | owner | admin
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)  # international format, e.g. +919876543210
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -77,6 +78,21 @@ class RoomUnit(Base):
     room_type: Mapped[RoomType] = relationship(back_populates="units")
 
 
+class Review(Base):
+    """A guest review. Real reviews point at the booking that earned them, one review per booking."""
+
+    __tablename__ = "reviews"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    stay_id: Mapped[int] = mapped_column(ForeignKey("stays.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    booking_id: Mapped[int | None] = mapped_column(ForeignKey("bookings.id"), unique=True, nullable=True)
+    author_name: Mapped[str] = mapped_column(String(100))
+    rating: Mapped[int] = mapped_column(Integer)
+    comment: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 class Booking(Base):
     __tablename__ = "bookings"
     __table_args__ = (
@@ -101,6 +117,11 @@ class Booking(Base):
     total_amount: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3))
     is_seed: Mapped[bool] = mapped_column(Boolean, default=False)  # demo data: cannot be changed
+    payment_status: Mapped[str] = mapped_column(String(20), default="unpaid")  # unpaid | paid | refunded
+    payment_ref: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # An unpaid booking holds the room only until this time.
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
     unit: Mapped[RoomUnit] = relationship()
@@ -108,3 +129,32 @@ class Booking(Base):
     @property
     def code(self) -> str:
         return f"ST-{1000 + self.id}"
+
+
+class Notification(Base):
+    """A message shown under the bell icon."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(30))  # booking | cancelled | waitlist | owner
+    title: Mapped[str] = mapped_column(String(150))
+    body: Mapped[str] = mapped_column(String(400), default="")
+    link: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class WaitlistEntry(Base):
+    """A guest waiting for a sold-out room type on some dates."""
+
+    __tablename__ = "waitlist"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    room_type_id: Mapped[int] = mapped_column(ForeignKey("room_types.id", ondelete="CASCADE"), index=True)
+    check_in: Mapped[date] = mapped_column(Date)
+    check_out: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="waiting")  # waiting | notified | left
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

@@ -21,7 +21,7 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
     email = data.email.lower()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists.")
-    user = User(name=data.name.strip(), email=email, password_hash=hash_password(data.password), role=data.role)
+    user = User(name=data.name.strip(), email=email, password_hash=hash_password(data.password), role=data.role, phone=data.phone)
     db.add(user)
     db.commit()
     return {"access_token": create_token(user), "user": user}

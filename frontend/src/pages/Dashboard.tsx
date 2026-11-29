@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { Logo } from '../components/Logo'
+import { Stars } from '../components/Stars'
 import { formatPrice } from '../data/stays'
 import { useAuth } from '../lib/auth'
 import { formatDate, statusLabel, statusStyle } from '../lib/format'
@@ -30,9 +31,11 @@ type Summary = {
   revenue_by_day: { day: string; value: number }[]
   properties: { id: number | string; name: string; total: number; sold: number; available: number }[]
   total_users?: number | null
+  recent_reviews: { stay: string; author: string; rating: number; comment: string; created_at: string }[]
   recent_bookings: {
     code: string
     guest: string
+    guest_phone?: string | null
     stay: string
     check_in: string
     check_out: string
@@ -49,7 +52,7 @@ const menu = [
   { label: 'Bookings', icon: CalendarCheck, target: 'bookings' },
   { label: 'Properties', icon: Building2, target: 'properties' },
   { label: 'Rooms', icon: BedDouble, target: 'properties' },
-  { label: 'Reviews', icon: Star, target: '' },
+  { label: 'Reviews', icon: Star, target: 'reviews' },
   { label: 'Settings', icon: Settings, target: '' },
 ]
 
@@ -303,7 +306,10 @@ export default function Dashboard() {
                           </span>
                         )}
                       </td>
-                      <td className="py-4 pr-4">{b.guest}</td>
+                      <td className="py-4 pr-4">
+                        {b.guest}
+                        {b.guest_phone && <span className="block text-xs text-stone-500">{b.guest_phone}</span>}
+                      </td>
                       <td className="py-4 pr-4 text-stone-600">{b.stay}</td>
                       <td className="py-4 pr-4 text-stone-600">
                         {formatDate(b.check_in)} – {formatDate(b.check_out)}
@@ -321,6 +327,24 @@ export default function Dashboard() {
             </div>
             {!data && !error && <p className="py-6 text-center text-stone-500">Loading…</p>}
             {error && <p className="py-6 text-center text-red-700">{error}</p>}
+          </section>
+
+          <section id="reviews" className="mt-6 scroll-mt-6 rounded-3xl bg-white p-6 shadow-lg shadow-black/5">
+            <h2 className="font-display text-2xl font-semibold">Latest guest reviews</h2>
+            {data && data.recent_reviews.length === 0 && <p className="mt-3 text-stone-500">No reviews yet.</p>}
+            <div className="mt-4 divide-y divide-stone-100">
+              {data?.recent_reviews.map((r, i) => (
+                <article key={i} className="py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-medium">
+                      {r.author} <span className="font-normal text-stone-500">on {r.stay}</span>
+                    </p>
+                    <Stars value={r.rating} size={14} />
+                  </div>
+                  {r.comment && <p className="mt-2 text-stone-700">{r.comment}</p>}
+                </article>
+              ))}
+            </div>
           </section>
 
           <p className="mt-8 text-center text-xs text-stone-500">© Staytour · Updates every 10 seconds · Test data only</p>

@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import func, select, text
 
 from app.db import SessionLocal
-from app.models import Booking, RoomType, RoomUnit, Stay, User
+from app.models import Booking, Review, RoomType, RoomUnit, Stay, User
 from app.security import hash_password
 
 DEMO_PASSWORD = "Demo@12345"
@@ -71,8 +71,18 @@ GUESTS = [
 ]
 
 
+REVIEW_TEXTS = [
+    (5, "Beautiful place and very kind hosts. The room was spotless and the breakfast was excellent."),
+    (5, "Exactly as in the photos. Quiet, comfortable and great value. We would love to come back."),
+    (4, "Lovely stay and a great location. Check-in was smooth. Hot water took a minute to warm up."),
+    (5, "The staff went out of their way to help with our pickup and local tips. Highly recommended."),
+    (4, "Very clean rooms and a peaceful setting. A little hard to find at night, but worth it."),
+    (5, "One of the best stays of our trip. The view in the morning was unforgettable."),
+]
+
+
 def reset(db) -> None:
-    db.execute(text("TRUNCATE bookings, room_units, room_types, stays, users RESTART IDENTITY CASCADE"))
+    db.execute(text("TRUNCATE notifications, waitlist, reviews, bookings, room_units, room_types, stays, users RESTART IDENTITY CASCADE"))
     db.commit()
 
 
@@ -83,7 +93,8 @@ def seed(db) -> None:
 
     users = []
     for name, email, role in USERS:
-        u = User(name=name, email=email, password_hash=hash_password(DEMO_PASSWORD), role=role)
+        u = User(name=name, email=email, password_hash=hash_password(DEMO_PASSWORD), role=role,
+              phone=f"+9198000000{len(users) + 1:02d}")
         db.add(u)
         users.append(u)
     db.flush()
@@ -118,6 +129,7 @@ def seed(db) -> None:
                     check_in=check_in, check_out=check_out, guests=rng.randint(1, 4),
                     status="cancelled" if is_cancelled else status,
                     total_amount=price * nights, currency=stay.currency, is_seed=True,
+                    payment_status="unpaid" if is_cancelled else "paid",
                     created_at=now - timedelta(days=created_days_ago, hours=rng.randint(0, 10)),
                 ))
 
@@ -129,6 +141,28 @@ def seed(db) -> None:
                 cin = today + timedelta(days=8 + i * 3)
                 add(unit, cin, cin + timedelta(days=2 + i % 3), "confirmed", rng.randint(0, 6))
             add(units[-1], today + timedelta(days=3), today + timedelta(days=5), "confirmed", 1, is_cancelled=True)
+    db.flush()
+
+    # A finished stay for the demo guest, so a recruiter can try writing a review right away.
+    guest = users[0]
+    for slug in ("marigold-haveli", "bamboo-pool-retreat"):
+        stay = db.scalar(select(Stay).where(Stay.slug == slug))
+        room = db.scalar(select(RoomType).where(RoomType.stay_id == stay.id).order_by(RoomType.id))
+        unit = db.scalar(select(RoomUnit).where(RoomUnit.room_type_id == room.id).order_by(RoomUnit.id))
+        db.add(Booking(
+            user_id=guest.id, unit_id=unit.id, guest_name=guest.name,
+            check_in=today - timedelta(days=21), check_out=today - timedelta(days=18), guests=2,
+            status="completed", payment_status="paid", total_amount=room.price * 3,
+            currency=stay.currency, is_seed=True, created_at=now - timedelta(days=30),
+        ))
+
+    # A few sample reviews for every stay (they are already part of the stay's rating and count).
+    for stay in db.scalars(select(Stay)).all():
+        for i in range(3):
+            rating, comment = REVIEW_TEXTS[(stay.id + i) % len(REVIEW_TEXTS)]
+            db.add(Review(stay_id=stay.id, user_id=None, booking_id=None,
+                          author_name=GUESTS[(stay.id * 3 + i) % len(GUESTS)], rating=rating, comment=comment,
+                          created_at=now - timedelta(days=5 + i * 9)))
     db.commit()
 
 

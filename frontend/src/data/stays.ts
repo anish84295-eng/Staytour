@@ -39,6 +39,9 @@ export type Booking = {
   currency: string
   status: string
   is_seed: boolean
+  payment_status: string // unpaid | paid | refunded
+  can_review: boolean
+  expires_at: string | null
   created_at: string
 }
 
@@ -52,4 +55,22 @@ export function formatPrice(amount: number, currency: string) {
 
 export function lowestPrice(stay: Stay) {
   return Math.min(...stay.rooms.map((r) => r.price))
+}
+
+export type Review = {
+  id: number
+  author: string
+  rating: number
+  comment: string
+  created_at: string
+}
+
+export type WaitlistItem = {
+  id: number
+  stay_id: string
+  stay_name: string
+  room_name: string
+  check_in: string
+  check_out: string
+  status: string // waiting | notified
 }
