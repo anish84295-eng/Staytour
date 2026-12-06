@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard'
 import Search from './pages/Search'
 import MyBookings from './pages/MyBookings'
 import Destinations from './pages/Destinations'
+import OwnerProperties from './pages/OwnerProperties'
 import Destination from './pages/Destination'
 import { AuthProvider } from './lib/auth'
 
@@ -31,6 +32,7 @@ export default function App() {
         <Route path="/stays/:id" element={<StayDetail />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/bookings" element={<MyBookings />} />
+        <Route path="/owner/properties" element={<OwnerProperties />} />
         <Route path="/search" element={<Search />} />
         <Route path="/destinations" element={<Destinations />} />
         <Route path="/destinations/:slug" element={<Destination />} />

@@ -10,15 +10,16 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, text
 
 from app.db import SessionLocal
 from app.main import app
 from app.routers import auth as auth_router
+from app.routers import owner as owner_router
 from app.routers import payments as pay_router
 from app.routers import reviews as review_router
 from app.routers import waitlist as waitlist_router
-from app.models import Booking, Notification, Review, WaitlistEntry, RoomType, RoomUnit, Stay, User
+from app.models import AppMeta, Booking, Notification, Review, WaitlistEntry, RoomType, RoomUnit, Stay, User
 from app.services import book_room
 
 client = TestClient(app)
@@ -35,13 +36,14 @@ def login(email: str, password: str = PASSWORD) -> dict:
 def cleanup():
     auth_router.login_limit.hits.clear()  # the tests log in many times
     auth_router.register_limit.hits.clear()
-    for limiter in (pay_router.pay_limit, review_router.review_limit, waitlist_router.join_limit):
+    for limiter in (pay_router.pay_limit, review_router.review_limit, waitlist_router.join_limit, owner_router.write_limit):
         limiter.hits.clear()
     yield
     with SessionLocal() as db:
         db.execute(delete(Notification))
         db.execute(delete(WaitlistEntry))
         db.execute(delete(Booking).where(Booking.is_seed.is_(False)))
+        db.execute(delete(Stay).where(Stay.name.like("Test Stay%")))
         db.execute(delete(User).where(User.email.like("test-%@example.com")))
         db.commit()
 
@@ -381,3 +383,120 @@ def test_expired_unpaid_booking_wakes_the_waitlist():
     client.get("/stays/cedar-lane-villa")  # any availability check releases expired holds
     assert client.get("/notifications", headers=waiting).json()["items"][0]["title"] == "A room is free!"
     assert client.get("/notifications", headers=guest).json()["items"][0]["title"] == "Payment time ran out"
+
+
+def _stay_body(**over):
+    body = {"name": f"Test Stay {uuid.uuid4().hex[:6]}", "place": "Goa, India", "category": "Villa", "currency": "INR",
+            "description": "A test villa.", "amenities": ["Pool", "pool", "Wi-Fi"], "image": "/images/stay-1.jpg",
+            "rooms": [{"name": "Garden Room", "beds": "1 queen bed", "price": 5000, "units": 3}]}
+    body.update(over)
+    return body
+
+
+def _book(headers, room_id, days_ahead=40, nights=2):
+    cin = date.today() + timedelta(days=days_ahead)
+    return client.post("/bookings", headers=headers, json={"room_id": room_id, "check_in": cin.isoformat(),
+                       "check_out": (cin + timedelta(days=nights)).isoformat(), "guests": 2})
+
+
+def test_owner_creates_edits_and_hides_a_property():
+    owner = login("owner@staytour.demo")
+    r = client.post("/owner/properties", headers=owner, json=_stay_body())
+    assert r.status_code == 201, r.text
+    stay = r.json()
+    room = stay["rooms"][0]
+    assert stay["amenities"] == ["Pool", "Wi-Fi"] and stay["reviews"] == 0 and room["units"] == 3
+
+    # public right away, with 3 free rooms
+    pub = client.get(f"/stays/{stay['slug']}").json()
+    assert pub["rooms"][0]["total"] == 3 and pub["rooms"][0]["available"] == 3
+    assert stay["id"] in [s["id"] for s in client.get("/owner/properties", headers=owner).json()]
+
+    # a guest books it; price edits do not change old bookings
+    guest = login("guest@staytour.demo")
+    b = _book(guest, room["id"])
+    assert b.status_code == 201 and b.json()["total_amount"] == 10000
+    e = client.put(f"/owner/properties/{stay['id']}/rooms/{room['id']}", headers=owner, json={"price": 6000, "units": 5})
+    assert e.status_code == 200, e.text
+    assert e.json()["rooms"][0]["price"] == 6000 and e.json()["rooms"][0]["units"] == 5
+    # shrinking removes only unbooked rooms, so the booked one stays; deleting and a currency change are blocked
+    small = client.put(f"/owner/properties/{stay['id']}/rooms/{room['id']}", headers=owner, json={"units": 1})
+    assert small.status_code == 200 and small.json()["rooms"][0]["units_with_bookings"] == 1
+    assert client.delete(f"/owner/properties/{stay['id']}/rooms/{room['id']}", headers=owner).status_code == 409
+    assert client.delete(f"/owner/properties/{stay['id']}", headers=owner).status_code == 409
+    assert client.put(f"/owner/properties/{stay['id']}", headers=owner, json={"currency": "USD"}).status_code == 409
+    # a second room type, then it can be deleted again (no bookings)
+    added = client.post(f"/owner/properties/{stay['id']}/rooms", headers=owner,
+                        json={"name": "Pool Suite", "beds": "1 king bed", "price": 9000, "units": 2})
+    assert added.status_code == 201
+    suite = next(x for x in added.json()["rooms"] if x["name"] == "Pool Suite")
+    assert client.delete(f"/owner/properties/{stay['id']}/rooms/{suite['id']}", headers=owner).status_code == 200
+    # hide: disappears from the public pages and cannot be booked
+    h = client.put(f"/owner/properties/{stay['id']}", headers=owner, json={"is_active": False})
+    assert h.status_code == 200 and h.json()["is_active"] is False
+    assert client.get(f"/stays/{stay['slug']}").status_code == 404
+    assert stay["id"] not in [s["id"] for s in client.get("/stays").json()]
+    assert _book(guest, room["id"], days_ahead=80).status_code == 404
+    client.put(f"/owner/properties/{stay['id']}", headers=owner, json={"is_active": True})
+    assert client.get(f"/stays/{stay['slug']}").status_code == 200
+
+
+def test_owner_can_delete_a_property_without_bookings():
+    owner = login("owner@staytour.demo")
+    stay = client.post("/owner/properties", headers=owner, json=_stay_body()).json()
+    assert client.delete(f"/owner/properties/{stay['id']}", headers=owner).status_code == 200
+    assert client.get(f"/stays/{stay['slug']}").status_code == 404
+
+
+def test_only_the_owner_can_manage_a_property():
+    owner = login("owner@staytour.demo")
+    stay = client.post("/owner/properties", headers=owner, json=_stay_body()).json()
+    rid = stay["rooms"][0]["id"]
+    guest, other, admin = login("guest@staytour.demo"), login("owner2@staytour.demo"), login("admin@staytour.demo")
+    assert client.post("/owner/properties", headers=guest, json=_stay_body()).status_code == 403
+    assert client.post("/owner/properties", json=_stay_body()).status_code == 401
+    base = f"/owner/properties/{stay['id']}"
+    assert client.put(base, headers=other, json={"name": "Hacked"}).status_code == 404
+    assert client.delete(base, headers=other).status_code == 404
+    assert client.put(f"{base}/rooms/{rid}", headers=other, json={"price": 1}).status_code == 404
+    assert client.post(f"{base}/rooms", headers=other, json={"name": "X1", "beds": "1 bed", "price": 5, "units": 1}).status_code == 404
+    assert stay["id"] in [s["id"] for s in client.get("/owner/properties", headers=admin).json()]
+    assert stay["id"] not in [s["id"] for s in client.get("/owner/properties", headers=other).json()]
+    # a room id from another property is not found under my own property
+    mine = client.post("/owner/properties", headers=other, json=_stay_body()).json()
+    assert client.put(f"/owner/properties/{mine['id']}/rooms/{rid}", headers=other, json={"price": 1}).status_code == 404
+
+
+def test_property_input_is_validated():
+    owner = login("owner@staytour.demo")
+    room = {"name": "Room", "beds": "1 bed", "price": 100, "units": 1}
+    for bad in (
+        {"currency": "XXX"}, {"place": "Nowhere"}, {"category": "Castle"}, {"image": "javascript:alert(1)"},
+        {"image": "/images/../secret"}, {"name": "ab"}, {"rooms": []},
+        {"rooms": [{**room, "price": 0}]}, {"rooms": [{**room, "units": 0}]}, {"rooms": [{**room, "units": 101}]},
+    ):
+        assert client.post("/owner/properties", headers=owner, json=_stay_body(**bad)).status_code == 422, bad
+    stay = client.post("/owner/properties", headers=owner, json=_stay_body()).json()
+    names = [p["name"] for p in client.get("/dashboard/summary", headers=owner).json()["properties"]]
+    assert stay["name"] in names
+
+
+def test_demo_refresh_moves_demo_bookings_forward_and_is_protected(monkeypatch):
+    from app.config import settings
+    from app.demo import refresh_demo_dates
+    assert client.post("/internal/refresh-demo").status_code == 404  # off without JOB_KEY
+    monkeypatch.setattr(settings, "job_key", "k" * 20)
+    assert client.post("/internal/refresh-demo", headers={"X-Job-Key": "wrong"}).status_code == 403
+    with SessionLocal() as db:
+        before = db.scalar(select(func.min(Booking.check_in)).where(Booking.is_seed.is_(True)))
+        result = refresh_demo_dates(db, today=date.today() + timedelta(days=9))
+        assert result["moved_days"] >= 9
+        after = db.scalar(select(func.min(Booking.check_in)).where(Booking.is_seed.is_(True)))
+        assert (after - before).days == result["moved_days"]
+        back = refresh_demo_dates(db, today=date.today())  # nothing to do going backwards
+        assert back["moved_days"] == 0
+        db.execute(text("UPDATE bookings SET check_in = check_in - :d, check_out = check_out - :d WHERE is_seed"), {"d": result["moved_days"]})
+        db.execute(text("UPDATE bookings SET created_at = created_at - make_interval(days => :d), paid_at = paid_at - make_interval(days => :d) WHERE is_seed"), {"d": result["moved_days"]})
+        remember = db.get(AppMeta, "demo_anchor_date")
+        remember.value = date.today().isoformat()
+        db.commit()

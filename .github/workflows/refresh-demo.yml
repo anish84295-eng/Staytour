@@ -1,0 +1,16 @@
+# Every day, moves the demo bookings forward so the live demo never looks old.
+# Needs two repository secrets: API_URL (https://your-api.onrender.com) and JOB_KEY (same as on Render).
+name: Refresh demo dates
+on:
+  schedule:
+    - cron: "30 18 * * *"   # 12:00 AM India time
+  workflow_dispatch: {}
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the API
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 30 --max-time 120 \
+            -X POST "${{ secrets.API_URL }}/internal/refresh-demo" \
+            -H "X-Job-Key: ${{ secrets.JOB_KEY }}"

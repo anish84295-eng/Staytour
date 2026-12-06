@@ -49,8 +49,9 @@ class Stay(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     amenities: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")  # owners can hide a stay
 
-    rooms: Mapped[list["RoomType"]] = relationship(back_populates="stay", order_by="RoomType.id")
+    rooms: Mapped[list["RoomType"]] = relationship(back_populates="stay", order_by="RoomType.id", cascade="all, delete-orphan")
 
 
 class RoomType(Base):
@@ -63,7 +64,7 @@ class RoomType(Base):
     price: Mapped[int] = mapped_column(Integer)  # per night, whole units of the stay's currency
 
     stay: Mapped[Stay] = relationship(back_populates="rooms")
-    units: Mapped[list["RoomUnit"]] = relationship(back_populates="room_type", order_by="RoomUnit.id")
+    units: Mapped[list["RoomUnit"]] = relationship(back_populates="room_type", order_by="RoomUnit.id", cascade="all, delete-orphan")
 
 
 class RoomUnit(Base):
@@ -158,3 +159,12 @@ class WaitlistEntry(Base):
     check_out: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(20), default="waiting")  # waiting | notified | left
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class AppMeta(Base):
+    """Small key/value notes the app keeps for itself (for example the day the demo data was made)."""
+
+    __tablename__ = "app_meta"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(String(100))

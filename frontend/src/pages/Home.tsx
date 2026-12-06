@@ -111,7 +111,7 @@ export default function Home() {
           <nav className="hidden items-center gap-8 text-sm text-stone-100 md:flex">
             <a href="#stays" className="hover:text-white">Stays</a>
             <Link to="/destinations" className="hover:text-white">Destinations</Link>
-            <a href="#stays" className="hover:text-white">List your property</a>
+            <Link to="/owner/properties" className="hover:text-white">List your property</Link>
           </nav>
           <UserNav light />
         </header>

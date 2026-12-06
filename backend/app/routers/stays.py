@@ -55,7 +55,7 @@ def list_stays(
     db: Session = Depends(get_db),
 ):
     start, end = _range(check_in, check_out)
-    stmt = select(Stay).options(selectinload(Stay.rooms)).order_by(Stay.id)
+    stmt = select(Stay).options(selectinload(Stay.rooms)).where(Stay.is_active.is_(True)).order_by(Stay.id)
     if q.strip():
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(Stay.name.ilike(like), Stay.place.ilike(like)))
@@ -75,7 +75,7 @@ def get_stay(
 ):
     start, end = _range(check_in, check_out)
     stay = db.scalar(select(Stay).options(selectinload(Stay.rooms)).where(Stay.slug == slug))
-    if stay is None:
+    if stay is None or not stay.is_active:
         raise HTTPException(404, "Stay not found.")
     avail = availability(db, [r.id for r in stay.rooms], start, end)
     return stay_out(stay, avail)

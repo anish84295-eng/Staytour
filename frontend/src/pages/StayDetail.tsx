@@ -137,8 +137,8 @@ export default function StayDetail() {
               </span>
               <span className="flex items-center gap-1.5">
                 <Star size={16} className="fill-gold text-gold" />
-                <span className="font-medium text-ink">{stay.rating}</span>
-                <span>({stay.reviews} reviews)</span>
+                <span className="font-medium text-ink">{stay.reviews === 0 ? 'New' : stay.rating}</span>
+                {stay.reviews > 0 && <span>({stay.reviews} reviews)</span>}
               </span>
             </div>
 

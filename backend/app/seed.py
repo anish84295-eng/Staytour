@@ -9,6 +9,8 @@ import random
 import sys
 from datetime import date, datetime, timedelta, timezone
 
+from app.demo import remember_seed_day
+
 from sqlalchemy import func, select, text
 
 from app.db import SessionLocal
@@ -82,7 +84,7 @@ REVIEW_TEXTS = [
 
 
 def reset(db) -> None:
-    db.execute(text("TRUNCATE notifications, waitlist, reviews, bookings, room_units, room_types, stays, users RESTART IDENTITY CASCADE"))
+    db.execute(text("TRUNCATE app_meta, notifications, waitlist, reviews, bookings, room_units, room_types, stays, users RESTART IDENTITY CASCADE"))
     db.commit()
 
 
@@ -163,6 +165,7 @@ def seed(db) -> None:
             db.add(Review(stay_id=stay.id, user_id=None, booking_id=None,
                           author_name=GUESTS[(stay.id * 3 + i) % len(GUESTS)], rating=rating, comment=comment,
                           created_at=now - timedelta(days=5 + i * 9)))
+    remember_seed_day(db, today)
     db.commit()
 
 

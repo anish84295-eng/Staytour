@@ -27,6 +27,7 @@ def _jwt_secret() -> str:
 class Settings:
     database_url: str = _database_url()
     jwt_secret: str = _jwt_secret()
+    job_key: str = os.environ.get("JOB_KEY", "")
     jwt_hours: int = int(os.environ.get("JWT_HOURS", "12"))
     cors_origins: list[str] = [
         o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()

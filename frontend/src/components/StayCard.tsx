@@ -35,7 +35,7 @@ export default function StayCard({ stay }: { stay: Stay }) {
         </div>
         <p className="flex items-center gap-1 text-sm font-medium">
           <Star size={16} className="fill-gold text-gold" />
-          {stay.rating}
+          {stay.reviews === 0 ? 'New' : stay.rating}
         </p>
       </div>
       <p className="mt-2 text-sm text-stone-600">

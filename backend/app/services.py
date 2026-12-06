@@ -77,6 +77,8 @@ def book_room(db: Session, user: User, room_type_id: int, check_in: date, check_
     if room is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Room not found.")
     stay = db.get(Stay, room.stay_id)
+    if not stay.is_active:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Room not found.")
 
     busy = select(Booking.unit_id).where(
         Booking.status != "cancelled",

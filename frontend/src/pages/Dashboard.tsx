@@ -50,7 +50,7 @@ type Summary = {
 const menu = [
   { label: 'Overview', icon: LayoutDashboard, target: 'overview' },
   { label: 'Bookings', icon: CalendarCheck, target: 'bookings' },
-  { label: 'Properties', icon: Building2, target: 'properties' },
+  { label: 'Properties', icon: Building2, target: 'properties', href: '/owner/properties' },
   { label: 'Rooms', icon: BedDouble, target: 'properties' },
   { label: 'Reviews', icon: Star, target: 'reviews' },
   { label: 'Settings', icon: Settings, target: '' },
@@ -70,6 +70,7 @@ function Kpi({ label, value, note, icon }: { label: string; value: string; note:
 }
 
 function Sidebar({ onClose, onLogout }: { onClose?: () => void; onLogout: () => void }) {
+  const navigate = useNavigate()
   return (
     <div className="flex h-full flex-col bg-ink px-5 py-6 text-stone-300">
       <div className="flex items-center justify-between">
@@ -87,6 +88,7 @@ function Sidebar({ onClose, onLogout }: { onClose?: () => void; onLogout: () => 
             type="button"
             disabled={!m.target}
             onClick={() => {
+              if (m.href) { navigate(m.href); return }
               document.getElementById(m.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               onClose?.()
             }}

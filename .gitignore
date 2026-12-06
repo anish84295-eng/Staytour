@@ -1,23 +1,8 @@
-# secrets
 .env
-*.pem
-
-# python
 .venv/
+venv/
 __pycache__/
-*.pyc
-.pytest_cache/
-
-# node
 node_modules/
 dist/
-
-# database backups (folder rahe, files nahi)
-database/backups/*
-!database/backups/.gitkeep
-
-# editor / OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
+*.pyc
+.pytest_cache/
