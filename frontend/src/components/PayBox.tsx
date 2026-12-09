@@ -1,7 +1,27 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useApi } from '../lib/useApi'
 import { CreditCard, Lock } from 'lucide-react'
 import { formatPrice, type Booking } from '../data/stays'
 import { api } from '../lib/api'
+
+type PayConfig = { razorpay: boolean; razorpay_key_id: string; razorpay_currency: string }
+type RzpOrder = { order_id: string; amount: number; currency: string; key_id: string }
+type RzpResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
+type RzpWindow = Window & {
+  Razorpay?: new (options: Record<string, unknown>) => { open: () => void; on: (e: string, cb: () => void) => void }
+}
+
+// Razorpay's own payment window. Card details go to Razorpay, never to our server.
+function loadRazorpay(): Promise<boolean> {
+  if ((window as RzpWindow).Razorpay) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    const tag = document.createElement('script')
+    tag.src = 'https://checkout.razorpay.com/v1/checkout.js'
+    tag.onload = () => resolve(true)
+    tag.onerror = () => resolve(false)
+    document.body.appendChild(tag)
+  })
+}
 
 type Props = {
   booking: Booking
@@ -14,6 +34,8 @@ export default function PayBox({ booking, onPaid, onReleased }: Props) {
   const [card, setCard] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const { data: cfg } = useApi<PayConfig>('/payments/config')
+  const useRazorpay = !!cfg?.razorpay && booking.currency === cfg.razorpay_currency
   const [secondsLeft, setSecondsLeft] = useState(() => secondsUntil(booking.expires_at))
 
   useEffect(() => {
@@ -36,6 +58,44 @@ export default function PayBox({ booking, onPaid, onReleased }: Props) {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Payment failed.')
     } finally {
+      setBusy(false)
+    }
+  }
+
+  async function payWithRazorpay() {
+    setError('')
+    setBusy(true)
+    try {
+      if (!(await loadRazorpay())) throw new Error('Could not load Razorpay. Check your internet and try again.')
+      const order = await api<RzpOrder>(`/payments/${booking.id}/razorpay/order`, { method: 'POST' })
+      const Rzp = (window as RzpWindow).Razorpay!
+      const box = new Rzp({
+        key: order.key_id,
+        order_id: order.order_id,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'Staytour',
+        description: `${booking.stay_name}, ${booking.room_name}`,
+        theme: { color: '#14564b' },
+        handler: async (res: RzpResponse) => {
+          try {
+            const b = await api<Booking>(`/payments/${booking.id}/razorpay/verify`, { method: 'POST', body: res })
+            onPaid(b)
+          } catch (err) {
+            setError(err instanceof Error ? err.message : 'Payment could not be verified.')
+          } finally {
+            setBusy(false)
+          }
+        },
+        modal: { ondismiss: () => setBusy(false) },
+      })
+      box.on('payment.failed', () => {
+        setError('The payment failed. Please try again.')
+        setBusy(false)
+      })
+      box.open()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Payment failed.')
       setBusy(false)
     }
   }
@@ -70,7 +130,22 @@ export default function PayBox({ booking, onPaid, onReleased }: Props) {
         {expired ? 'Time is over. The room was released.' : `Room held for you: ${mm}:${ss}`}
       </p>
 
-      {!expired && (
+      {!expired && useRazorpay && (
+        <>
+          <button
+            type="button"
+            onClick={payWithRazorpay}
+            disabled={busy}
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-700 px-8 py-4 font-medium text-white hover:bg-brand-600 disabled:opacity-60"
+          >
+            <Lock size={16} />
+            {busy ? 'Processing…' : `Pay ${formatPrice(booking.total_amount, booking.currency)} with Razorpay`}
+          </button>
+          <p className="mt-3 text-center text-xs text-stone-500">UPI, cards and net banking. Secure payment by Razorpay.</p>
+        </>
+      )}
+
+      {!expired && !useRazorpay && (
         <>
           <label className="mt-5 block text-xs font-medium uppercase tracking-wide text-stone-500">
             Card number (test)

@@ -28,6 +28,8 @@ class Settings:
     database_url: str = _database_url()
     jwt_secret: str = _jwt_secret()
     job_key: str = os.environ.get("JOB_KEY", "")
+    razorpay_key_id: str = os.environ.get("RAZORPAY_KEY_ID", "")
+    razorpay_key_secret: str = os.environ.get("RAZORPAY_KEY_SECRET", "")
     jwt_hours: int = int(os.environ.get("JWT_HOURS", "12"))
     cors_origins: list[str] = [
         o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()

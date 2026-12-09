@@ -488,15 +488,57 @@ def test_demo_refresh_moves_demo_bookings_forward_and_is_protected(monkeypatch):
     monkeypatch.setattr(settings, "job_key", "k" * 20)
     assert client.post("/internal/refresh-demo", headers={"X-Job-Key": "wrong"}).status_code == 403
     with SessionLocal() as db:
+        original_anchor = db.get(AppMeta, "demo_anchor_date").value
         before = db.scalar(select(func.min(Booking.check_in)).where(Booking.is_seed.is_(True)))
-        result = refresh_demo_dates(db, today=date.today() + timedelta(days=9))
-        assert result["moved_days"] >= 9
-        after = db.scalar(select(func.min(Booking.check_in)).where(Booking.is_seed.is_(True)))
-        assert (after - before).days == result["moved_days"]
-        back = refresh_demo_dates(db, today=date.today())  # nothing to do going backwards
-        assert back["moved_days"] == 0
-        db.execute(text("UPDATE bookings SET check_in = check_in - :d, check_out = check_out - :d WHERE is_seed"), {"d": result["moved_days"]})
-        db.execute(text("UPDATE bookings SET created_at = created_at - make_interval(days => :d), paid_at = paid_at - make_interval(days => :d) WHERE is_seed"), {"d": result["moved_days"]})
-        remember = db.get(AppMeta, "demo_anchor_date")
-        remember.value = date.today().isoformat()
-        db.commit()
+        moved = 0
+        try:
+            result = refresh_demo_dates(db, today=date.fromisoformat(original_anchor) + timedelta(days=9))
+            moved = result["moved_days"]
+            assert moved == 9
+            after = db.scalar(select(func.min(Booking.check_in)).where(Booking.is_seed.is_(True)))
+            assert (after - before).days == 9
+            assert refresh_demo_dates(db, today=date.fromisoformat(original_anchor))["moved_days"] == 0  # never goes back
+        finally:  # put the demo data back exactly as it was
+            if moved:  # two steps (far away first), the same way the real refresh moves rows
+                for d in (100_000, -100_000 - moved):
+                    db.execute(text("UPDATE bookings SET check_in = check_in + :d, check_out = check_out + :d, "
+                                    "created_at = created_at + make_interval(days => :d), "
+                                    "paid_at = paid_at + make_interval(days => :d) WHERE is_seed"), {"d": d})
+            db.get(AppMeta, "demo_anchor_date").value = original_anchor
+            db.commit()
+
+
+
+def test_razorpay_order_verify_and_refund(monkeypatch):
+    import hashlib, hmac
+    from app.config import settings
+    from app import payments
+    monkeypatch.setattr(settings, "razorpay_key_id", "rzp_test_abc")
+    monkeypatch.setattr(settings, "razorpay_key_secret", "s" * 20)
+    calls = []
+    monkeypatch.setattr(payments.Razorpay, "_call", lambda self, path, body: calls.append((path, body)) or {"id": "order_TEST1"})
+    guest = login("guest@staytour.demo")
+    assert client.get("/payments/config").json()["razorpay"] is True
+    room = next(r for r in client.get("/stays/marigold-haveli").json()["rooms"] if r["available"] > 0)
+    b = _book(guest, room["id"], days_ahead=120)
+    assert b.status_code == 201
+    bid, amount = b.json()["id"], b.json()["total_amount"]
+    cur = b.json()["currency"]
+    o = client.post(f"/payments/{bid}/razorpay/order", headers=guest)
+    if cur != "INR":
+        assert o.status_code == 422
+        return
+    assert o.status_code == 200 and o.json()["order_id"] == "order_TEST1" and o.json()["amount"] == amount * 100
+    assert calls[0][1]["amount"] == amount * 100  # the price comes from our database
+    sig = lambda oid, pid: hmac.new(b"s" * 20, f"{oid}|{pid}".encode(), hashlib.sha256).hexdigest()
+    bad = {"razorpay_order_id": "order_TEST1", "razorpay_payment_id": "pay_X", "razorpay_signature": "nope"}
+    assert client.post(f"/payments/{bid}/razorpay/verify", headers=guest, json=bad).status_code == 402
+    wrong_order = {"razorpay_order_id": "order_OTHER", "razorpay_payment_id": "pay_X", "razorpay_signature": sig("order_OTHER", "pay_X")}
+    assert client.post(f"/payments/{bid}/razorpay/verify", headers=guest, json=wrong_order).status_code == 402
+    good = {"razorpay_order_id": "order_TEST1", "razorpay_payment_id": "pay_X", "razorpay_signature": sig("order_TEST1", "pay_X")}
+    done = client.post(f"/payments/{bid}/razorpay/verify", headers=guest, json=good)
+    assert done.status_code == 200 and done.json()["payment_status"] == "paid"
+    # cancelling asks Razorpay for a refund
+    c = client.post(f"/bookings/{bid}/cancel", headers=guest)
+    assert c.status_code == 200 and c.json()["payment_status"] == "refunded"
+    assert calls[-1][0] == "/payments/pay_X/refund"

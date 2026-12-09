@@ -9,6 +9,7 @@ from app.models import Booking, RoomType, RoomUnit, Stay, User
 from app.schemas import BookingIn
 from app.security import get_current_user
 from app.notify import release_booking
+from app.payments import RazorpayError, razorpay
 from app.services import book_room, booking_out, can_review, expire_pending
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
@@ -48,6 +49,11 @@ def cancel_booking(booking_id: int, user: User = Depends(get_current_user), db: 
         raise HTTPException(status.HTTP_409_CONFLICT, "This booking is already cancelled.")
     if booking.status != "pending" and booking.check_in <= date.today():
         raise HTTPException(status.HTTP_409_CONFLICT, "A stay that has started cannot be cancelled.")
+    if booking.payment_status == "paid" and (booking.payment_ref or "").startswith("pay_"):
+        try:  # a real Razorpay payment: ask Razorpay to give the money back first
+            razorpay().refund(booking.payment_ref, booking.total_amount)
+        except RazorpayError:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The refund did not go through. Please try again.")
     booking.status = "cancelled"
     if booking.payment_status == "paid":
         booking.payment_status = "refunded"  # the test provider refunds instantly
