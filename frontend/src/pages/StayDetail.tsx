@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Check, MapPin, Star } from 'lucide-react'
+import { Car, Check, MapPin, Star } from 'lucide-react'
 import { Logo } from '../components/Logo'
 import PayBox from '../components/PayBox'
 import UserNav from '../components/UserNav'
@@ -115,10 +115,12 @@ export default function StayDetail() {
       <main className="mx-auto max-w-6xl px-4 pb-20">
         {/* Photo */}
         <div className="relative h-72 overflow-hidden rounded-3xl md:h-[26rem]" style={{ background: stay.bg }}>
+          {/* blurred copy fills the sides, the sharp photo is shown whole (not cropped) */}
+          <img src={stay.image} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-2xl" onError={(e) => (e.currentTarget.style.display = 'none')} />
           <img
             src={stay.image}
             alt={`${stay.name}, ${stay.place}`}
-            className="h-full w-full object-cover"
+            className="relative h-full w-full object-contain"
             onError={(e) => (e.currentTarget.style.display = 'none')}
           />
           <span className="absolute left-5 top-5 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-brand-700">
@@ -214,12 +216,37 @@ export default function StayDetail() {
             </div>
 
             <h2 className="mt-10 font-display text-3xl font-semibold">Location</h2>
-            <div className="mt-4 grid h-56 place-items-center rounded-3xl border border-dashed border-stone-300 bg-white text-stone-500">
-              <p className="flex items-center gap-2">
-                <MapPin size={18} />
-                Map coming soon ({stay.place})
-              </p>
+            <div className="mt-4 overflow-hidden rounded-3xl border border-stone-200 bg-white">
+              <iframe
+                title={`Map of ${stay.place}`}
+                src={`https://maps.google.com/maps?q=${encodeURIComponent(stay.place)}&z=11&output=embed`}
+                className="h-64 w-full border-0"
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
+                <p className="flex items-center gap-2 text-stone-700">
+                  <MapPin size={16} />
+                  {stay.name}, {stay.place}
+                </p>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${stay.name}, ${stay.place}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-brand-700 hover:underline"
+                >
+                  Open in Google Maps
+                </a>
+              </div>
             </div>
+            {stay.amenities.some((a) => /pickup/i.test(a)) && (
+              <p className="mt-3 flex items-start gap-3 rounded-2xl bg-brand-50 px-5 py-4 text-sm text-brand-900">
+                <Car size={18} className="mt-0.5 shrink-0" />
+                <span>
+                  <b>Airport / station pickup available.</b> Share your arrival time and flight or train number with the property after booking and they will arrange your ride.
+                </span>
+              </p>
+            )}
           </div>
 
           {/* Booking box */}
