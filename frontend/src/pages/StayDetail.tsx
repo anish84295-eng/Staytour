@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Car, Check, MapPin, Star } from 'lucide-react'
+import { Car, Check, MapPin, Maximize2, Star, X } from 'lucide-react'
 import { Logo } from '../components/Logo'
 import PayBox from '../components/PayBox'
 import UserNav from '../components/UserNav'
@@ -14,13 +14,17 @@ import { useApi } from '../lib/useApi'
 const fieldClass =
   'w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-base text-ink outline-none focus:border-brand-600'
 
+function jumpTo(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
+}
+
 export default function StayDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
-  const [tall, setTall] = useState(false)
   const [params] = useSearchParams()
 
+  const [viewer, setViewer] = useState(false)
   const [roomIndex, setRoomIndex] = useState(0)
   const [checkIn, setCheckIn] = useState(params.get('checkIn') ?? '')
   const [checkOut, setCheckOut] = useState(params.get('checkOut') ?? '')
@@ -36,6 +40,13 @@ export default function StayDetail() {
   const dates = datesOk ? `&check_in=${checkIn}&check_out=${checkOut}` : ''
   const { data: stay, error, loading } = useApi<Stay>(`/stays/${id}?v=${version}${dates}`)
   const { data: reviews } = useApi<Review[]>(`/stays/${id}/reviews`)
+
+  useEffect(() => {
+    if (!viewer) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setViewer(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [viewer])
 
   if (!stay) {
     return (
@@ -115,21 +126,64 @@ export default function StayDetail() {
 
       <main className="mx-auto max-w-6xl px-4 pb-20">
         {/* Photo */}
-        <div className="relative h-72 overflow-hidden rounded-3xl md:h-[26rem]" style={{ background: stay.bg }}>
-          {/* wide photos fill the frame; tall photos are shown whole on a blurred copy of themselves */}
-          {tall && (
-            <img src={stay.image} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-2xl" onError={(e) => (e.currentTarget.style.display = 'none')} />
-          )}
-          <img
-            src={stay.image}
-            alt={`${stay.name}, ${stay.place}`}
-            className={`relative h-full w-full ${tall ? 'object-contain' : 'object-cover'}`}
-            onLoad={(e) => setTall(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight < 1.25)}
-            onError={(e) => (e.currentTarget.style.display = 'none')}
-          />
-          <span className="absolute left-5 top-5 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-brand-700">
-            {stay.type}
-          </span>
+        <div className="grid h-72 grid-rows-[minmax(0,1fr)] gap-3 md:h-[26rem] md:grid-cols-[2fr_1fr]">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => setViewer(true)}
+            onKeyDown={(e) => e.key === 'Enter' && setViewer(true)}
+            className="relative cursor-zoom-in overflow-hidden rounded-3xl"
+            style={{ background: stay.bg }}
+          >
+            <img
+              src={stay.image}
+              alt={`${stay.name}, ${stay.place}`}
+              className="absolute inset-0 h-full w-full object-cover object-[center_40%]"
+              onError={(e) => (e.currentTarget.style.display = 'none')}
+            />
+            <span className="absolute left-5 top-5 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-brand-700">
+              {stay.type}
+            </span>
+          </div>
+
+          {/* two small tiles, like a booking site: map and rooms */}
+          <div className="hidden min-h-0 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-3 md:grid">
+            <button
+              type="button"
+              onClick={() => jumpTo('location')}
+              className="group relative overflow-hidden rounded-3xl bg-stone-100 text-left"
+            >
+              <iframe
+                title={`Map of ${stay.place}`}
+                src={`https://maps.google.com/maps?q=${encodeURIComponent(stay.place)}&z=10&output=embed`}
+                className="pointer-events-none absolute inset-0 h-full w-full border-0"
+                loading="lazy"
+                tabIndex={-1}
+              />
+              <span className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-5 pb-4 pt-10 text-sm font-semibold text-white">
+                View map <MapPin size={16} />
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewer(true)}
+              className="group relative overflow-hidden rounded-3xl text-left"
+              style={{ background: stay.bg }}
+            >
+              <img
+                src={stay.image}
+                alt=""
+                aria-hidden
+                className="absolute inset-0 h-full w-full scale-125 object-cover object-bottom transition group-hover:scale-150"
+                onError={(e) => (e.currentTarget.style.display = 'none')}
+              />
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-5 pb-4 pt-10 text-sm font-semibold text-white">
+                <span className="flex items-center justify-between">
+                  View photo <Maximize2 size={16} />
+                </span>
+              </span>
+            </button>
+          </div>
         </div>
 
         <div className="mt-10 grid gap-10 lg:grid-cols-[1.6fr_1fr]">
@@ -160,7 +214,7 @@ export default function StayDetail() {
               ))}
             </ul>
 
-            <h2 className="mt-10 font-display text-3xl font-semibold">Rooms</h2>
+            <h2 id="rooms" className="mt-10 scroll-mt-6 font-display text-3xl font-semibold">Rooms</h2>
             <div className="mt-4 space-y-3">
               {stay.rooms.map((r, i) => {
                 const soldOut = r.available === 0
@@ -219,7 +273,7 @@ export default function StayDetail() {
               ))}
             </div>
 
-            <h2 className="mt-10 font-display text-3xl font-semibold">Location</h2>
+            <h2 id="location" className="mt-10 scroll-mt-6 font-display text-3xl font-semibold">Location</h2>
             <div className="mt-4 overflow-hidden rounded-3xl border border-stone-200 bg-white">
               <iframe
                 title={`Map of ${stay.place}`}
@@ -404,6 +458,29 @@ export default function StayDetail() {
           </aside>
         </div>
       </main>
+      {viewer && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/90 p-4"
+          role="dialog"
+          aria-label={`${stay.name} photo`}
+          onClick={() => setViewer(false)}
+        >
+          <button
+            type="button"
+            aria-label="Close photo"
+            onClick={() => setViewer(false)}
+            className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-white hover:bg-white/30"
+          >
+            <X size={22} />
+          </button>
+          <img
+            src={stay.image}
+            alt={`${stay.name}, ${stay.place}`}
+            className="max-h-[92vh] max-w-[96vw] rounded-2xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   )
 }
