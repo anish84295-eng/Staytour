@@ -25,7 +25,7 @@ app.include_router(owner.router)
 app.include_router(internal.router)
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
 def health():
     # Used by UptimeRobot. It must NOT touch the database (the free database sleeps).
     return {"status": "ok", "service": "staytour-api", "version": "0.6.0"}
