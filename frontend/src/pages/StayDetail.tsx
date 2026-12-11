@@ -18,6 +18,7 @@ export default function StayDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const [tall, setTall] = useState(false)
   const [params] = useSearchParams()
 
   const [roomIndex, setRoomIndex] = useState(0)
@@ -115,12 +116,15 @@ export default function StayDetail() {
       <main className="mx-auto max-w-6xl px-4 pb-20">
         {/* Photo */}
         <div className="relative h-72 overflow-hidden rounded-3xl md:h-[26rem]" style={{ background: stay.bg }}>
-          {/* blurred copy fills the sides, the sharp photo is shown whole (not cropped) */}
-          <img src={stay.image} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-2xl" onError={(e) => (e.currentTarget.style.display = 'none')} />
+          {/* wide photos fill the frame; tall photos are shown whole on a blurred copy of themselves */}
+          {tall && (
+            <img src={stay.image} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-2xl" onError={(e) => (e.currentTarget.style.display = 'none')} />
+          )}
           <img
             src={stay.image}
             alt={`${stay.name}, ${stay.place}`}
-            className="relative h-full w-full object-contain"
+            className={`relative h-full w-full ${tall ? 'object-contain' : 'object-cover'}`}
+            onLoad={(e) => setTall(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight < 1.25)}
             onError={(e) => (e.currentTarget.style.display = 'none')}
           />
           <span className="absolute left-5 top-5 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-brand-700">
