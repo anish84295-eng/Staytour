@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.demo import refresh_demo_dates
+from app.demo import refresh_demo_dates, reset_demo_profiles
 
 router = APIRouter(prefix="/internal", tags=["internal"], include_in_schema=False)
 
@@ -17,4 +17,6 @@ def refresh_demo(x_job_key: str = Header(default=""), db: Session = Depends(get_
         raise HTTPException(404, "Not found.")
     if not hmac.compare_digest(x_job_key.encode(), settings.job_key.encode()):
         raise HTTPException(403, "Wrong key.")
-    return refresh_demo_dates(db)
+    result = refresh_demo_dates(db)
+    result["profiles_reset"] = reset_demo_profiles(db)
+    return result

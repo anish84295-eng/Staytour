@@ -53,7 +53,7 @@ const menu = [
   { label: 'Properties', icon: Building2, target: 'properties', href: '/owner/properties' },
   { label: 'Rooms', icon: BedDouble, target: 'properties' },
   { label: 'Reviews', icon: Star, target: 'reviews' },
-  { label: 'Settings', icon: Settings, target: '' },
+  { label: 'Settings', icon: Settings, target: 'settings', href: '/settings' },
 ]
 
 function Kpi({ label, value, note, icon }: { label: string; value: string; note: string; icon: ReactNode }) {

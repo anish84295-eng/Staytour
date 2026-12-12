@@ -4,6 +4,7 @@ import Home from './pages/Home'
 import Auth from './pages/Auth'
 import StayDetail from './pages/StayDetail'
 import Dashboard from './pages/Dashboard'
+import Settings from './pages/Settings'
 import Search from './pages/Search'
 import MyBookings from './pages/MyBookings'
 import Destinations from './pages/Destinations'
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/bookings" element={<MyBookings />} />
         <Route path="/owner/properties" element={<OwnerProperties />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="/search" element={<Search />} />
         <Route path="/destinations" element={<Destinations />} />
         <Route path="/destinations/:slug" element={<Destination />} />

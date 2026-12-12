@@ -10,6 +10,7 @@ type AuthValue = {
   login: (email: string, password: string) => Promise<User>
   register: (name: string, email: string, phone: string, password: string, role: 'customer' | 'owner') => Promise<User>
   logout: () => void
+  refresh: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthValue | null>(null)
@@ -44,12 +45,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return r.user
   }
 
+  async function refresh() {
+    setUser(await api<User>('/auth/me'))
+  }
+
   function logout() {
     setToken(null)
     setUser(null)
   }
 
-  return <AuthContext.Provider value={{ user, ready, login, register, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, ready, login, register, logout, refresh }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

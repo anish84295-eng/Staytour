@@ -25,6 +25,29 @@ class RegisterIn(BaseModel):
         return v
 
 
+class ProfileUpdate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    phone: str = Field(min_length=8, max_length=25)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, v: str) -> str:
+        return v.strip()
+
+    @field_validator("phone")
+    @classmethod
+    def clean_phone(cls, v: str) -> str:
+        v = re.sub(r"[\s\-().]", "", v)
+        if not re.fullmatch(r"\+[1-9]\d{7,14}", v):
+            raise ValueError("Enter your phone number with country code, for example +91 98765 43210.")
+        return v
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+    new_password: str = Field(min_length=8, max_length=72)
+
+
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=72)
@@ -65,7 +88,7 @@ class WaitlistIn(BaseModel):
 
 
 # ---------- owner: property management ----------
-_IMAGE_OK = re.compile(r"^(/images/stay-[1-6]\.jpg|https://[^\s\"'<>]{4,250})$")
+_IMAGE_OK = re.compile(r"^(/images/[A-Za-z0-9_-]{1,60}\.(?:jpg|jpeg|png|webp)|https://[^\s\"'<>]{4,250})$")
 
 
 def _place(v: str) -> str:

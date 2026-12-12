@@ -41,6 +41,9 @@ export default function UserNav({ light = false }: { light?: boolean }) {
           Dashboard
         </Link>
       )}
+      <Link to="/settings" className={`hidden text-sm sm:block ${link}`}>
+        Settings
+      </Link>
       <button
         type="button"
         onClick={() => {

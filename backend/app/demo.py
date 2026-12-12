@@ -9,9 +9,28 @@ from datetime import date
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.models import AppMeta, Booking
+from app.models import AppMeta, Booking, User
 
 ANCHOR_KEY = "demo_anchor_date"
+
+# Visitors may edit name and phone on a demo account; the daily job puts these back.
+DEMO_PROFILES = {
+    "guest@staytour.demo": ("Demo Guest", "+919800000001"),
+    "owner@staytour.demo": ("Demo Owner", "+919800000002"),
+    "owner2@staytour.demo": ("Second Owner", "+919800000003"),
+    "admin@staytour.demo": ("Demo Admin", "+919800000004"),
+}
+
+
+def reset_demo_profiles(db: Session) -> int:
+    changed = 0
+    for email, (name, phone) in DEMO_PROFILES.items():
+        user = db.scalar(select(User).where(User.email == email))
+        if user and (user.name != name or user.phone != phone):
+            user.name, user.phone = name, phone
+            changed += 1
+    db.commit()
+    return changed
 
 
 def remember_seed_day(db: Session, day: date) -> None:

@@ -36,6 +36,7 @@ def login(email: str, password: str = PASSWORD) -> dict:
 def cleanup():
     auth_router.login_limit.hits.clear()  # the tests log in many times
     auth_router.register_limit.hits.clear()
+    auth_router.settings_limit.hits.clear()
     for limiter in (pay_router.pay_limit, review_router.review_limit, waitlist_router.join_limit, owner_router.write_limit):
         limiter.hits.clear()
     yield
@@ -542,3 +543,37 @@ def test_razorpay_order_verify_and_refund(monkeypatch):
     c = client.post(f"/bookings/{bid}/cancel", headers=guest)
     assert c.status_code == 200 and c.json()["payment_status"] == "refunded"
     assert calls[-1][0] == "/payments/pay_X/refund"
+
+
+def test_settings_update_profile_and_change_password():
+    email = f"test-{uuid.uuid4().hex[:8]}@example.com"
+    body = {"name": "Test Settings", "email": email, "password": "StrongPass1", "phone": "+919876543210", "role": "customer"}
+    token = client.post("/auth/register", json=body).json()["access_token"]
+    h = {"Authorization": f"Bearer {token}"}
+
+    r = client.put("/auth/me", headers=h, json={"name": "  New Name ", "phone": "+44 7700 900123"})
+    assert r.status_code == 200 and r.json()["name"] == "New Name" and r.json()["phone"] == "+447700900123"
+    assert client.put("/auth/me", headers=h, json={"name": "X", "phone": "123"}).status_code == 422
+
+    assert client.post("/auth/change-password", headers=h, json={"current_password": "wrong-pass", "new_password": "BrandNew123"}).status_code == 400
+    assert client.post("/auth/change-password", headers=h, json={"current_password": "StrongPass1", "new_password": "StrongPass1"}).status_code == 400
+    assert client.post("/auth/change-password", headers=h, json={"current_password": "StrongPass1", "new_password": "short"}).status_code == 422
+    assert client.post("/auth/change-password", headers=h, json={"current_password": "StrongPass1", "new_password": "BrandNew123"}).status_code == 200
+    assert client.post("/auth/login", json={"email": email, "password": "StrongPass1"}).status_code == 401
+    assert client.post("/auth/login", json={"email": email, "password": "BrandNew123"}).status_code == 200
+
+
+def test_demo_accounts_keep_their_password_but_can_edit_details():
+    from app.demo import reset_demo_profiles
+
+    h = login("guest@staytour.demo")
+    try:
+        r = client.put("/auth/me", headers=h, json={"name": "Visitor Name", "phone": "+919876543210"})
+        assert r.status_code == 200 and r.json()["name"] == "Visitor Name"
+        r = client.post("/auth/change-password", headers=h, json={"current_password": PASSWORD, "new_password": "Hacked12345"})
+        assert r.status_code == 403
+        login("guest@staytour.demo")  # the shared password still works
+    finally:
+        with SessionLocal() as db:
+            reset_demo_profiles(db)  # what the daily job does
+    assert client.get("/auth/me", headers=h).json()["name"] == "Demo Guest"
