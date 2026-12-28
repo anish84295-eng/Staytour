@@ -2,9 +2,7 @@
 
 Book hotels, resorts, villas, farmhouses and palaces, or list your own property. A full-stack project with a **FastAPI** backend, **PostgreSQL** database and a **React** frontend.
 
-**Live demo:** https://staytour.vercel.app &nbsp;|&nbsp; **API docs:** https://staytour-06ww.onrender.com/docs
-
-> The free server sleeps when unused, so the very first load can take up to a minute. After that it is fast.
+**Live demo:** https://staytour.vercel.app &nbsp;|&nbsp; **API docs:** https://staytour-api.vercel.app/docs
 
 ## Try it
 
