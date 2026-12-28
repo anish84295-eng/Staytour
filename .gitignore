@@ -6,3 +6,5 @@ node_modules/
 dist/
 *.pyc
 .pytest_cache/
+
+*.zip
