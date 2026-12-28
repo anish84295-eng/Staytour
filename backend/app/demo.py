@@ -56,6 +56,17 @@ def refresh_demo_dates(db: Session, today: date | None = None) -> dict:
     if delta <= 0:
         return {"moved_days": 0, "bookings": 0}
 
+    # A visitor's own booking may sit exactly where a demo booking is about to land. The database
+    # refuses overlaps, which would stop this job, so those visitor bookings are removed first.
+    db.execute(
+        text(
+            "DELETE FROM bookings b WHERE NOT b.is_seed AND EXISTS ("
+            "SELECT 1 FROM bookings s WHERE s.is_seed AND s.unit_id = b.unit_id "
+            "AND daterange(s.check_in + :d, s.check_out + :d) && daterange(b.check_in, b.check_out))"
+        ),
+        {"d": delta},
+    )
+
     # Two steps (far away first) so that rows never collide with each other while moving.
     far = 100_000
     for days in (far, delta - far):
